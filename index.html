@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Among Us — Multi-Map Wiring &amp; Task Checker</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-space: #070b14;
+      --accent-cyan: #38bdf8;
+      --accent-safe: #22c55e;
+      --accent-warn: #f59e0b;
+      --accent-imp: #ef4444;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-space);
+      color: #f1f5f9;
+      background-image:
+        radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(239, 68, 68, 0.06) 0%, transparent 45%),
+        radial-gradient(1px 1px at 12% 35%, rgba(255,255,255,0.45), transparent),
+        radial-gradient(1px 1px at 28% 72%, rgba(255,255,255,0.35), transparent),
+        radial-gradient(1.5px 1.5px at 54% 14%, rgba(255,255,255,0.4), transparent),
+        radial-gradient(1px 1px at 78% 28%, rgba(255,255,255,0.3), transparent),
+        radial-gradient(1.5px 1.5px at 91% 62%, rgba(255,255,255,0.45), transparent);
+      min-height: 100vh;
+    }
+
+    .font-mono-num { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+    .map-room {
+      fill: #141e33;
+      stroke: #3b4c6a;
+      stroke-width: 2;
+      transition: fill 0.18s ease, stroke 0.18s ease, filter 0.18s ease;
+    }
+    .map-room-wire {
+      fill: #182540;
+      stroke: #4f6488;
+      stroke-width: 2.2;
+      transition: fill 0.18s ease, stroke 0.18s ease, filter 0.18s ease;
+    }
+    .map-room-clickable { cursor: pointer; }
+    .map-room-clickable:hover { filter: brightness(1.22); }
+    .map-corridor { stroke: #24334d; stroke-linecap: round; fill: none; }
+
+    .wire-node { cursor: pointer; }
+    .wire-node:hover .node-hit { filter: brightness(1.18); }
+
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.75; }
+      70% { transform: scale(1.45); opacity: 0; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.9s ease-out infinite;
+    }
+
+    @keyframes dashFlow { to { stroke-dashoffset: -28; } }
+    .path-animated { animation: dashFlow 0.85s linear infinite; }
+
+    @keyframes alertFlash {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 24px 2px rgba(239, 68, 68, 0.32); }
+    }
+    .verdict-impostor { animation: alertFlash 1.4s ease-in-out infinite; }
+
+    .custom-scroll::-webkit-scrollbar { width: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #0b1120; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #27354f; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #3b4f73; }
+    input[type="range"] { accent-color: #38bdf8; }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500/30 selection:text-sky-100">
+
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-4 sm:py-5 flex flex-col gap-3.5">
+
+    <!-- Header -->
+    <header class="flex flex-col gap-3 bg-slate-900/80 backdrop-blur border border-slate-800 rounded-2xl px-4 sm:px-5 py-3.5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500/20 to-red-500/20 border border-slate-700 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 6h4l4 6 4-6h4" />
+              <path d="M4 12h4l4-6 4 6h4" stroke="#ef4444" />
+              <path d="M4 18h16" stroke="#facc15" />
+              <circle cx="4" cy="6" r="1.5" fill="#38bdf8" stroke="none" />
+              <circle cx="20" cy="6" r="1.5" fill="#38bdf8" stroke="none" />
+              <circle cx="4" cy="12" r="1.5" fill="#ef4444" stroke="none" />
+              <circle cx="20" cy="12" r="1.5" fill="#ef4444" stroke="none" />
+              <circle cx="4" cy="18" r="1.5" fill="#facc15" stroke="none" />
+              <circle cx="20" cy="18" r="1.5" fill="#facc15" stroke="none" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white leading-tight">
+              Among Us <span id="headerMapName" class="text-sky-400">The Skeld</span> Checker
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-400">
+              Verify Fix Wiring order, room task timers, and Common/Short/Long claims.
+            </p>
+          </div>
+        </div>
+
+        <!-- Mode Tabs + Audio -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center bg-slate-950/90 border border-slate-800 rounded-xl p-1 gap-1" role="tablist" aria-label="Checker Mode">
+            <button id="tabWiring" type="button" role="tab" aria-selected="true" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-sky-500/20 text-sky-300 border border-sky-500/40">
+              Fix Wiring
+            </button>
+            <button id="tabTasks" type="button" role="tab" aria-selected="false" class="px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 border border-transparent hover:text-white">
+              Room &amp; Task Timer
+            </button>
+          </div>
+
+          <button id="btnToggleGuide" type="button" title="Toggle wiring order arrows" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-sky-300 transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span class="hidden sm:inline">Order Arrows</span>
+          </button>
+
+          <button id="btnSound" type="button" title="Toggle sound effects" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-300 transition">
+            <svg id="iconSoundOn" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <svg id="iconSoundOff" class="w-4 h-4 hidden text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Map Switcher Bar -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-800/80" id="mapSelectorBar" role="tablist" aria-label="Select Among Us Map">
+        <!-- Populated by JS -->
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- LEFT: Verdict + Interactive Map -->
+      <section class="lg:col-span-8 flex flex-col gap-3">
+        <!-- Live Verdict Banner -->
+        <div id="verdictBanner" class="rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-all duration-200 bg-slate-900/90 border-slate-700/80">
+          <div class="flex items-start sm:items-center gap-3">
+            <div id="verdictIconWrap" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-sky-500/15 text-sky-400 border border-sky-500/30">
+              <svg id="verdictIcon" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="verdictBadge" class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300">Ready</span>
+                <span id="verdictTitle" class="text-sm sm:text-base font-bold text-white">Select the 1st room where the player did wires</span>
+              </div>
+              <p id="verdictReason" class="text-xs sm:text-[13px] text-slate-400 mt-0.5"></p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0" id="wiringActionBtns">
+            <button id="btnUndo" type="button" disabled class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-slate-200 transition">Undo</button>
+            <button id="btnReset" type="button" disabled class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/40 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-slate-200 transition">Reset</button>
+          </div>
+        </div>
+
+        <!-- Map Card -->
+        <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-2.5 sm:p-4 shadow-2xl overflow-hidden">
+          <div class="flex items-center justify-between gap-2 mb-2 px-1 flex-wrap">
+            <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              <span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>
+              <span id="mapSubtitle">The Skeld — Wiring Blueprint</span>
+            </div>
+            <div id="mapLegend" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400"></div>
+          </div>
+
+          <div class="relative w-full aspect-[900/560] bg-[#080d18] rounded-xl border border-slate-800/80 overflow-hidden">
+            <svg id="gameMapSvg" viewBox="0 0 900 560" class="w-full h-full select-none" role="img" aria-label="Interactive Among Us map">
+              <defs>
+                <pattern id="gridPat" width="30" height="30" patternUnits="userSpaceOnUse">
+                  <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#1e293b" stroke-width="0.6" stroke-opacity="0.45" />
+                </pattern>
+                <marker id="arrowCyan" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" fill-opacity="0.65" />
+                </marker>
+                <marker id="arrowSafe" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#22c55e" />
+                </marker>
+                <marker id="arrowBad" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+                </marker>
+              </defs>
+              <rect width="900" height="560" fill="url(#gridPat)" />
+              <g id="hullLayer" pointer-events="none"></g>
+              <g id="corridorLayer" pointer-events="none"></g>
+              <g id="roomsLayer"></g>
+              <g id="guideLayer" pointer-events="none"></g>
+              <g id="pathLayer" pointer-events="none"></g>
+              <g id="nodesLayer"></g>
+              <g id="taskBadgesLayer" pointer-events="none"></g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Map-Aware Quick Reference Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="quickCardsRow"></div>
+      </section>
+
+      <!-- RIGHT PANEL -->
+      <aside class="lg:col-span-4 flex flex-col gap-3">
+
+        <!-- WIRING MODE PANEL -->
+        <div id="panelWiring" class="flex flex-col gap-3">
+          <div id="commonWireCard" class="bg-slate-900/85 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-white">Do YOU have Fix Wiring?</div>
+              <div id="commonWireSub" class="text-[11px] text-slate-400">Common task — shared by all crewmates</div>
+            </div>
+            <div class="flex items-center bg-slate-950/90 border border-slate-800 rounded-xl p-1 gap-1 shrink-0">
+              <button id="btnCommonYes" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Yes</button>
+              <button id="btnCommonNo" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-400 border border-transparent hover:text-white">No!</button>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-bold text-white">Observed Wire Sequence</h2>
+              <span id="comboCountPill" class="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">20 / 20 valid</span>
+            </div>
+
+            <div id="slotsGrid" class="grid grid-cols-3 gap-2">
+              <div id="slot0" class="rounded-xl border border-dashed border-slate-700 bg-slate-950/60 p-2.5 text-center min-h-[70px] flex flex-col justify-center"></div>
+              <div id="slot1" class="rounded-xl border border-dashed border-slate-700 bg-slate-950/60 p-2.5 text-center min-h-[70px] flex flex-col justify-center"></div>
+              <div id="slot2" class="rounded-xl border border-dashed border-slate-700 bg-slate-950/60 p-2.5 text-center min-h-[70px] flex flex-col justify-center"></div>
+            </div>
+
+            <div class="mt-3 pt-3 border-t border-slate-800/80">
+              <div id="nextHintLabel" class="text-[11px] font-semibold text-slate-400 mb-1.5">Quick tap a room (in order):</div>
+              <div id="quickRoomGrid" class="grid grid-cols-2 gap-1.5"></div>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex flex-col">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <div>
+                <h2 id="combosTitle" class="text-sm font-bold text-white">All Valid Paths</h2>
+                <p class="text-[11px] text-slate-400">Click any combo to preview it on the map</p>
+              </div>
+              <button id="btnToggleAllCombos" type="button" class="text-[11px] font-semibold text-sky-400 hover:text-sky-300 transition">Show All</button>
+            </div>
+            <div id="combosList" class="flex flex-col gap-1.5 max-h-[260px] overflow-y-auto pr-1 custom-scroll"></div>
+          </div>
+        </div>
+
+        <!-- TASK TIMER MODE PANEL -->
+        <div id="panelTasks" class="hidden flex-col gap-3">
+          <!-- Lobby Task Types + Claim Deduction -->
+          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-bold text-white">Lobby Task Types</h2>
+                <p class="text-[11px] text-slate-400">Set ON/OFF or leave ? to infer from claims</p>
+              </div>
+              <button id="btnResetLobby" type="button" class="text-[11px] font-semibold text-slate-400 hover:text-sky-300 transition">Reset</button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5" id="lobbyTypeToggles"></div>
+
+            <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Lobby Deduction</span>
+                <span id="claimCountBadge" class="font-mono-num text-[10px] text-slate-400">0 claims</span>
+              </div>
+              <p id="lobbySummaryText" class="text-[11px] text-slate-300 leading-relaxed"></p>
+              <div id="lobbyWarnings" class="flex flex-col gap-1"></div>
+            </div>
+
+            <div class="flex flex-col gap-1.5 pt-2 border-t border-slate-800/80">
+              <div class="flex items-center gap-1.5">
+                <input id="claimPlayerInput" type="text" maxlength="16" placeholder="Player (e.g. Red)" class="w-28 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 shrink-0" />
+                <select id="claimTaskSelect" aria-label="Select claimed task" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 text-xs font-medium text-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:border-sky-500"></select>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="btnAddClaim" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30 transition">+ Add Claim</button>
+                <button id="btnUseActiveTask" type="button" class="py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:border-sky-500/40 hover:text-white transition">Use Selected</button>
+              </div>
+              <div id="claimsList" class="flex flex-col gap-1 max-h-[125px] overflow-y-auto pr-0.5 custom-scroll"></div>
+            </div>
+          </div>
+
+          <!-- Room & Task Picker -->
+          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 id="selectedRoomTitle" class="text-sm font-bold text-white">Room</h2>
+                <p class="text-[11px] text-slate-400">Click any room on the map or pick below</p>
+              </div>
+              <select id="roomSelectDropdown" aria-label="Choose room" class="bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500 max-w-[165px]"></select>
+            </div>
+            <div id="roomTasksList" class="flex flex-col gap-1.5"></div>
+          </div>
+
+          <!-- Expected vs Check My Time Card -->
+          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <h3 id="activeTaskName" class="text-sm font-bold text-white truncate">Task</h3>
+                <p id="activeTaskMeta" class="text-[11px] text-slate-400"></p>
+              </div>
+              <span id="taskBarBadge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md shrink-0"></span>
+            </div>
+
+            <div class="grid grid-cols-2 bg-slate-950/90 border border-slate-800 rounded-xl p-1 gap-1" role="tablist" aria-label="Task View Mode">
+              <button id="btnTaskRef" type="button" role="tab" aria-selected="false" class="py-1.5 px-2 rounded-lg text-[11px] font-bold transition">How It's Supposed to Be</button>
+              <button id="btnTaskCheck" type="button" role="tab" aria-selected="true" class="py-1.5 px-2 rounded-lg text-[11px] font-bold transition">Check My Time</button>
+            </div>
+
+            <!-- Reference View -->
+            <div id="taskRefView" class="hidden flex-col gap-2.5">
+              <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold text-slate-300">Normal Time Window</span>
+                  <span id="refDurationBig" class="font-mono-num font-extrabold text-emerald-400"></span>
+                </div>
+                <div class="w-full h-3.5 rounded-full overflow-hidden flex border border-slate-700/80 bg-slate-900">
+                  <div id="refBarFast" class="h-full bg-red-500/75 transition-all"></div>
+                  <div id="refBarOk" class="h-full bg-emerald-500/85 transition-all"></div>
+                  <div id="refBarLong" class="h-full bg-amber-500/70 transition-all"></div>
+                </div>
+                <div class="flex items-center justify-between text-[10px] font-mono-num text-slate-400">
+                  <span id="refLabelFast" class="text-red-400"></span>
+                  <span id="refLabelOk" class="text-emerald-400"></span>
+                  <span id="refLabelLong" class="text-amber-400"></span>
+                </div>
+              </div>
+
+              <div class="bg-slate-950/60 border border-slate-800/90 rounded-xl p-3 flex flex-col gap-1.5 text-xs">
+                <div class="flex items-center justify-between"><span class="text-slate-400">Task type</span><span id="refTypeText" class="font-semibold text-slate-200"></span></div>
+                <div class="flex items-center justify-between"><span class="text-slate-400">Timer behavior</span><span id="refTimerKind" class="font-semibold text-slate-200"></span></div>
+                <div class="flex items-center justify-between"><span class="text-slate-400">Task bar moves?</span><span id="refBarMoveText" class="font-semibold"></span></div>
+                <p id="refTipText" class="text-[11px] text-slate-400 leading-relaxed pt-1.5 mt-1 border-t border-slate-800/80"></p>
+              </div>
+            </div>
+
+            <!-- Check My Time View -->
+            <div id="taskCheckView" class="flex flex-col gap-2.5">
+              <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3 flex flex-col gap-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="durationInput" class="text-xs font-semibold text-slate-300">Observed time (approx.)</label>
+                  <div class="flex items-center gap-1.5">
+                    <input id="durationInput" type="number" min="0" max="90" step="0.5" value="10" class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono-num text-sm font-bold text-white focus:outline-none focus:border-sky-500" />
+                    <span class="text-xs font-semibold text-slate-400">s</span>
+                  </div>
+                </div>
+                <input id="durationSlider" type="range" min="0" max="40" step="0.5" value="10" class="w-full cursor-pointer" />
+                <div class="flex items-center justify-between text-[10px] font-mono-num text-slate-500">
+                  <span>0s</span>
+                  <span id="expectedRangeLabel" class="text-sky-400 font-semibold"></span>
+                  <span id="sliderMaxLabel">40s</span>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 px-1">
+                <span class="text-[11px] text-slate-400">Allow approximate buffer (±1.5s)</span>
+                <button id="btnApproxToggle" type="button" class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-sky-500/20 text-sky-300 border-sky-500/40">±1.5s ON</button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button id="btnStopwatch" type="button" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition bg-sky-500/15 border-sky-500/40 text-sky-300 hover:bg-sky-500/25 flex items-center justify-center gap-2">
+                  <span id="stopwatchDot" class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>
+                  <span id="stopwatchLabel">Start Live Timer</span>
+                </button>
+                <button id="btnLogCheck" type="button" class="py-2 px-3 rounded-xl text-xs font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition">+ Log Check</button>
+              </div>
+
+              <div id="taskExtraChecks" class="flex flex-col gap-2 pt-2 border-t border-slate-800/80 hidden"></div>
+            </div>
+          </div>
+
+          <!-- Observation Log -->
+          <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-white">Observation Log</h3>
+              <button id="btnClearLog" type="button" class="text-[11px] font-semibold text-slate-400 hover:text-red-300 transition">Clear</button>
+            </div>
+            <div id="observationLogList" class="flex flex-col gap-1.5 max-h-[190px] overflow-y-auto pr-1 custom-scroll"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      // Reusable task builder
+      const T = (id, name, stage, type, minOk, maxOk, hardMin, sliderMax, movesBar, tip, opts = {}) => ({
+        id, name, stage, type, minOk, maxOk, hardMin, sliderMax, movesBar, tip,
+        fixed: !!opts.fixed, visual: !!opts.visual, common: opts.common || null, barNote: opts.barNote || ''
+      });
+
+      // Helper to mirror Skeld rooms horizontally for April Fools "dlekS ehT"
+      function mirrorSkeldData(base) {
+        const rooms = base.rooms.map(r => ({
+          ...r,
+          x: 900 - r.x - r.w,
+          cx: 900 - r.cx,
+          wx: r.wx != null ? 900 - r.wx : undefined
+        }));
+        const wires = base.wires.map(w => ({ ...w, x: 900 - w.x }));
+        const corridors = base.corridors.map(([x1, y1, x2, y2]) => [900 - x1, y1, 900 - x2, y2]);
+        return {
+          ...base,
+          id: 'dleks',
+          name: 'dlekS ehT',
+          badge: 'April Fools',
+          wireDirNote: 'clockwise (mirrored Skeld!)',
+          hullPath: 'M 845 215 L 790 110 L 680 75 L 570 75 L 535 40 L 345 40 L 305 75 L 215 75 L 140 155 L 35 215 L 35 345 L 140 405 L 215 485 L 345 510 L 555 510 L 680 485 L 790 450 L 845 345 Z',
+          rooms, wires, corridors
+        };
+      }
+
+      // Base Skeld map data (verified from Among Us Wiki)
+      const SKELD_BASE = {
+        id: 'skeld',
+        name: 'The Skeld',
+        badge: 'Classic',
+        wireCommon: true,
+        wireDirNote: 'counterclockwise',
+        visualNote: 'Submit Scan, Clear Asteroids, Prime Shields, Empty Garbage/Chute (Storage).',
+        hullPath: 'M 55 215 L 110 110 L 220 75 L 330 75 L 365 40 L 555 40 L 595 75 L 685 75 L 760 155 L 865 215 L 865 345 L 760 405 L 685 485 L 555 510 L 345 510 L 220 485 L 110 450 L 55 345 Z',
+        corridors: [
+          [151,140,151,420], [100,280,210,280], [160,128,420,128], [297,128,297,190],
+          [160,432,450,432], [319,350,319,432], [460,190,460,360], [460,305,530,305],
+          [530,128,660,128], [674,140,674,405], [605,247,674,247], [674,280,775,280],
+          [480,432,650,432], [581,432,581,470]
+        ],
+        rooms: [
+          { key:'reactor',      name:'Reactor',        x:62,  y:218, w:58,  h:124, cx:91,  cy:280, rx:14 },
+          { key:'upper-engine', name:'Upper Engine',   x:115, y:92,  w:90,  h:72,  cx:160, cy:128, rx:12 },
+          { key:'lower-engine', name:'Lower Engine',   x:115, y:396, w:90,  h:72,  cx:160, cy:432, rx:12 },
+          { key:'medbay',       name:'MedBay',         x:255, y:168, w:84,  h:84,  cx:297, cy:210, rx:12 },
+          { key:'weapons',      name:'Weapons',        x:615, y:88,  w:92,  h:78,  cx:661, cy:127, rx:12 },
+          { key:'o2',           name:'O2',             x:572, y:208, w:66,  h:78,  cx:605, cy:247, rx:12 },
+          { key:'shields',      name:'Shields',        x:625, y:382, w:92,  h:80,  cx:671, cy:422, rx:12 },
+          { key:'comms',        name:'Communications', x:536, y:458, w:90,  h:44,  cx:581, cy:480, rx:10 },
+          { key:'electrical',   name:'Electrical',     x:255, y:294, w:128, h:90,  cx:319, cy:334, rx:12, wire:true },
+          { key:'storage',      name:'Storage',        x:398, y:352, w:122, h:122, cx:459, cy:400, rx:14, wire:true },
+          { key:'admin',        name:'Admin',          x:502, y:274, w:92,  h:82,  cx:548, cy:306, rx:12, wire:true },
+          { key:'navigation',   name:'Navigation',     x:744, y:218, w:112, h:124, cx:797, cy:274, rx:18, wire:true },
+          { key:'cafeteria',    name:'Cafeteria',      x:368, y:68,  w:184, h:142, cx:460, cy:138, rx:32, wire:true },
+          { key:'security',     name:'Security',       x:188, y:232, w:60,  h:94,  cx:218, cy:268, rx:10, wire:true }
+        ],
+        wires: [
+          { id:0, key:'electrical', name:'Electrical', short:'Elec', x:319, y:368, label:'#1' },
+          { id:1, key:'storage',    name:'Storage',    short:'Stor', x:459, y:446, label:'#2' },
+          { id:2, key:'admin',      name:'Admin',      short:'Adm',  x:548, y:338, label:'#3' },
+          { id:3, key:'navigation', name:'Navigation', short:'Nav',  x:785, y:318, label:'#4' },
+          { id:4, key:'cafeteria',  name:'Cafeteria',  short:'Cafe', x:406, y:102, label:'#5' },
+          { id:5, key:'security',   name:'Security',   short:'Sec',  x:218, y:308, label:'#6' }
+        ],
+        tasks: {
+          'cafeteria': [
+            T('cafe-dl','Download Data','1/2','Long',8.2,11.5,8.0,25,false,'Takes ~8.7s fixed once started. Does NOT move bar.',{fixed:true}),
+            T('cafe-gar','Empty Garbage','1/2','Long',1.5,5.5,1.0,20,false,'Hold lever ~2–4s. Stage 1 is NOT visual.'),
+            T('cafe-wir','Fix Wiring','2 or 3','Common',2.0,9.0,1.0,25,false,'Common task! Never 1st in Cafeteria.',{common:'Fix Wiring',barNote:'Only if 3rd'}),
+            T('cafe-vnt','Clean Vent','1/1','Short',1.5,8.0,0.8,20,true,'Tap out debris inside vent (~2–6s).')
+          ],
+          'weapons': [
+            T('wpn-ast','Clear Asteroids','1/1','Long',10.0,30.0,8.0,45,true,'Destroy 20 asteroids. Lasers fire outside if Visuals ON.',{visual:true}),
+            T('wpn-dl','Download Data','1/2','Long',8.2,11.5,8.0,25,false,'Takes ~8.7s fixed once started.',{fixed:true}),
+            T('wpn-div','Accept Diverted Power','2/2','Short',0.5,4.5,0.3,15,true,'Quick switch flip (~0.5–3s).'),
+            T('wpn-vnt','Clean Vent','1/1','Short',1.5,8.0,0.8,20,true,'Tap out debris inside vent.')
+          ],
+          'o2': [
+            T('o2-fil','Clean O2 Filter','1/1','Short',2.0,10.0,1.2,25,true,'Drag leaves into grate (~3–9s).'),
+            T('o2-cht','Empty Chute','1/2','Long',1.5,5.5,1.0,20,false,'Hold lever ~2–4s. Stage 1 is NOT visual.')
+          ],
+          'navigation': [
+            T('nav-chr','Chart Course','1/1','Short',1.5,7.5,1.0,20,true,'Drag ship across 4 dots (~2–6s).'),
+            T('nav-str','Stabilize Steering','1/1','Short',0.4,4.0,0.2,15,true,'Fast crosshair tap (~0.5–3s).'),
+            T('nav-dl','Download Data','1/2','Long',8.2,11.5,8.0,25,false,'Takes ~8.7s fixed once started.',{fixed:true}),
+            T('nav-div','Accept Diverted Power','2/2','Short',0.5,4.5,0.3,15,true,'Single switch flip.'),
+            T('nav-wir','Fix Wiring','1, 2 or 3','Common',2.0,9.0,1.0,25,false,'Common task! If 1st is Nav, must be Nav→Cafe→Sec.',{common:'Fix Wiring',barNote:'Only if 3rd'}),
+            T('nav-vnt','Clean Vent','1/1','Short',1.5,8.0,0.8,20,true,'Tap out debris inside vent.')
+          ],
+          'shields': [
+            T('shd-prm','Prime Shields','1/1','Short',1.0,6.0,0.5,20,true,'Tap red hexagons. Lights glow if Visuals ON.',{visual:true}),
+            T('shd-div','Accept Diverted Power','2/2','Short',0.5,4.5,0.3,15,true,'Single switch flip.')
+          ],
+          'comms': [
+            T('com-dl','Download Data','1/2','Long',8.2,11.5,8.0,25,false,'Takes ~8.7s fixed once started.',{fixed:true}),
+            T('com-div','Accept Diverted Power','2/2','Short',0.5,4.5,0.3,15,true,'Single switch flip.')
+          ],
+          'storage': [
+            T('sto-fl','Fuel Engines (Fill)','1A/2A','Long',2.5,6.5,2.0,20,false,'Filling gas can takes ~3.5s.'),
+            T('sto-gar','Empty Garbage','2/2','Long',1.8,5.5,1.2,20,true,'Hold lever ~2–4s. Trash shoots outside if Visuals ON!',{visual:true}),
+            T('sto-cht','Empty Chute','2/2','Long',1.8,5.5,1.2,20,true,'Hold lever ~2–4s. Visual trash if Visuals ON!',{visual:true}),
+            T('sto-wir','Fix Wiring','1 or 2','Common',2.0,9.0,1.0,25,false,'Common task! Never 3rd (last) in Storage.',{common:'Fix Wiring'})
+          ],
+          'admin': [
+            T('adm-crd','Swipe Card','1/1','Common',1.2,12.0,0.8,25,true,'Common task! ~2s first try, up to 12s with retries.',{common:'Swipe Card'}),
+            T('adm-up','Upload Data','2/2','Long',8.2,11.5,8.0,25,true,'Takes ~8.7s fixed. Moves bar when finished!',{fixed:true}),
+            T('adm-wir','Fix Wiring','1, 2 or 3','Common',2.0,9.0,1.0,25,false,'Common task! Comes between Storage & Nav.',{common:'Fix Wiring',barNote:'Only if 3rd'})
+          ],
+          'electrical': [
+            T('ele-cal','Calibrate Distributor','1/1','Short',2.0,15.0,1.5,30,true,'3 rings; misses reset from start.'),
+            T('ele-div','Divert Power','1/2','Short',0.6,4.5,0.3,15,false,'Push switch up (~1–3s).'),
+            T('ele-dl','Download Data','1/2','Long',8.2,11.5,8.0,25,false,'Takes ~8.7s fixed once started.',{fixed:true}),
+            T('ele-wir','Fix Wiring','1st only','Common',2.0,9.0,1.0,25,false,'Common task! Electrical is ALWAYS 1st wire.',{common:'Fix Wiring'}),
+            T('ele-vnt','Clean Vent','1/1','Short',1.5,8.0,0.8,20,true,'Tap out debris inside vent.')
+          ],
+          'lower-engine': [
+            T('le-aln','Align Engine Output','2/2','Long',1.2,6.0,0.6,20,true,'Drag engine line to center (~1.5–5s).'),
+            T('le-fl','Fuel Engines (Pour)','2B','Long',2.5,6.5,2.0,20,true,'Pouring fuel takes ~3.5s.'),
+            T('le-div','Accept Diverted Power','2/2','Short',0.5,4.5,0.3,15,true,'Single switch flip.')
+          ],
+          'reactor': [
+            T('rea-st','Start Reactor','1/1','Long',13.0,38.0,10.0,60,true,'Simon Says 5 rounds. Under 10s is practically impossible!'),
+            T('rea-mn','Unlock Manifolds','1/1','Short',1.8,9.0,1.2,25,true,'Tap 1 to 10 in order (~2–8s).')
+          ],
+          'security': [
+            T('sec-div','Accept Diverted Power','2/2','Short',0.5,4.5,0.3,15,true,'Single switch flip.'),
+            T('sec-wir','Fix Wiring','3rd only','Common',2.0,9.0,1.0,25,true,'Common task! Security is ALWAYS 3rd (last).',{common:'Fix Wiring'})
+          ],
+          'upper-engine': [
+            T('ue-aln','Align Engine Output','1/2','Long',1.2,6.0,0.6,20,false,'Drag engine line to center.'),
+            T('ue-fl','Fuel Engines (Pour)','1B','Long',2.5,6.5,2.0,20,false,'Pouring fuel takes ~3.5s.'),
+            T('ue-div','Accept Diverted Power','2/2','Short',0.5,4.5,0.3,15,true,'Single switch flip.')
+          ],
+          'medbay': [
+            T('med-scn','Submit Scan','1/1','Long',9.5,12.0,9.0,25,true,'Fixed 10s! Shows green hologram if Visuals ON.',{fixed:true,visual:true}),
+            T('med-sm1','Inspect Sample (Start)','1/2','Long',0.6,5.0,0.3,65,false,'Click green button (~1–3s) then leave during 60s wait.'),
+            T('med-sm2','Inspect Sample (Pick)','2/2','Long',0.5,4.5,0.3,20,true,'Tap red sample after 60s countdown.')
+          ]
+        },
+        uniqueTasks: [
+          {name:'Fix Wiring',type:'Common'},{name:'Swipe Card',type:'Common'},
+          {name:'Calibrate Distributor',type:'Short'},{name:'Chart Course',type:'Short'},{name:'Clean O2 Filter',type:'Short'},{name:'Clean Vent',type:'Short'},{name:'Divert Power',type:'Short'},{name:'Prime Shields',type:'Short'},{name:'Stabilize Steering',type:'Short'},{name:'Unlock Manifolds',type:'Short'},
+          {name:'Align Engine Output',type:'Long'},{name:'Clear Asteroids',type:'Long'},{name:'Download / Upload Data',type:'Long'},{name:'Empty Chute',type:'Long'},{name:'Empty Garbage',type:'Long'},{name:'Fuel Engines',type:'Long'},{name:'Inspect Sample',type:'Long'},{name:'Start Reactor',type:'Long'},{name:'Submit Scan',type:'Long'}
+        ]
+      };
+
+      const MAPS = {
+        skeld: SKELD_BASE,
+        dleks: mirrorSkeldData(SKELD_BASE),
+        mira: {
+          id:'mira', name:'MIRA HQ', badge:'5 Wires', wireCommon:true,
+          wireDirNote:'Storage → Hallway → Locker Room → Greenhouse → Laboratory',
+          visualNote:'Submit Scan (MedBay) is the only visual task on MIRA HQ.',
+          hullPath:'M 75 370 L 75 180 L 210 180 L 210 60 L 690 60 L 690 190 L 820 190 L 820 460 L 60 460 Z',
+          corridors:[
+            [150,410,330,410],[230,275,230,410],[230,275,660,275],[430,130,430,275],
+            [430,130,620,130],[520,275,520,400],[640,275,640,390],[330,410,520,410]
+          ],
+          rooms:[
+            {key:'launchpad',  name:'Launchpad',   x:82,  y:372, w:118, h:72, cx:141, cy:408, rx:12},
+            {key:'medbay',     name:'MedBay',      x:242, y:365, w:96,  h:76, cx:290, cy:403, rx:12},
+            {key:'comms',      name:'Comms',       x:368, y:372, w:96,  h:68, cx:416, cy:406, rx:12},
+            {key:'balcony',    name:'Balcony',     x:500, y:378, w:126, h:64, cx:563, cy:410, rx:12},
+            {key:'cafeteria',  name:'Cafeteria',   x:656, y:348, w:140, h:96, cx:726, cy:396, rx:16},
+            {key:'storage',    name:'Storage',     x:660, y:228, w:118, h:88, cx:719, cy:266, rx:12, wire:true},
+            {key:'hallway',    name:'Hallway',     x:482, y:244, w:138, h:62, cx:551, cy:268, rx:10, wire:true},
+            {key:'locker',     name:'Locker Room', x:304, y:236, w:134, h:78, cx:371, cy:268, rx:12, wire:true},
+            {key:'decontam',   name:'Decon.',      x:150, y:240, w:108, h:72, cx:204, cy:276, rx:10},
+            {key:'greenhouse', name:'Greenhouse',  x:360, y:78,  w:146, h:96, cx:433, cy:120, rx:16, wire:true},
+            {key:'lab',        name:'Laboratory',  x:150, y:102, w:146, h:86, cx:223, cy:138, rx:12, wire:true},
+            {key:'reactor',    name:'Reactor',     x:546, y:92,  w:116, h:86, cx:604, cy:135, rx:12},
+            {key:'office',     name:'Office',      x:688, y:96,  w:102, h:82, cx:739, cy:137, rx:12},
+            {key:'admin',      name:'Admin',       x:760, y:470, w:1,   h:1,  cx:760, cy:470, rx:1, hidden:true}
+          ],
+          wires:[
+            {id:0,key:'storage',    name:'Storage',     short:'Stor', x:719, y:298, label:'#1'},
+            {id:1,key:'hallway',    name:'Hallway',     short:'Hall', x:551, y:294, label:'#2'},
+            {id:2,key:'locker',     name:'Locker Room', short:'Lock', x:371, y:298, label:'#3'},
+            {id:3,key:'greenhouse', name:'Greenhouse',  short:'Grn',  x:433, y:155, label:'#4'},
+            {id:4,key:'lab',        name:'Laboratory',  short:'Lab',  x:223, y:170, label:'#5'}
+          ],
+          tasks:{
+            'launchpad':[T('m-l-fl','Fuel Engines','1/1','Short',2.5,6.5,2,20,true,'Short 1-stage fuel on MIRA.'),T('m-l-rs','Run Diagnostics','1/1','Short',1.5,5,1,15,true,'Tap & wait brief scan.')],
+            'medbay':[T('m-m-sc','Submit Scan','1/1','Long',9.5,12,9,25,true,'Fixed 10s visual scan!',{fixed:true,visual:true})],
+            'comms':[T('m-c-div','Accept Diverted Power','2/2','Long',0.5,4.5,0.3,15,true,'2nd stage of Divert Power.')],
+            'balcony':[T('m-b-ast','Clear Asteroids','1/1','Long',10,30,8,45,true,'NOT visual on MIRA HQ!'),T('m-b-mw','Measure Weather','1/1','Short',4.5,7.5,4,18,true,'Fixed ~5s wait.')],
+            'cafeteria':[T('m-cf-bev','Buy Beverage','1/1','Short',1.5,6,1,20,true,'Enter vending machine code.'),T('m-cf-gar','Empty Garbage','1/1','Short',1.5,5.5,1,20,true,'1-stage, NOT visual on MIRA.')],
+            'storage':[T('m-s-wp','Water Plants','1/2','Long',1.5,5,1,20,false,'Grab watering can in Storage.'),T('m-s-wir','Fix Wiring','1st only','Common',2,9,1,25,false,'Storage is ALWAYS 1st wire on MIRA.',{common:'Fix Wiring'})],
+            'hallway':[T('m-h-wir','Fix Wiring','1 or 2','Common',2,9,1,25,false,'Never 3rd wire on MIRA.',{common:'Fix Wiring'}),T('m-h-vnt','Clean Vent','1/1','Short',1.5,8,0.8,20,true,'Clean vent.')],
+            'locker':[T('m-lk-wir','Fix Wiring','1, 2 or 3','Common',2,9,1,25,false,'Only 1 combo starts at Locker (Lock→Grn→Lab).',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'decontam':[T('m-d-div','Accept Diverted Power','2/2','Long',0.5,4.5,0.3,15,true,'No tasks inside Decon hallway; placeholder for power note.')],
+            'greenhouse':[T('m-g-o2','Clean O2 Filter','1/1','Short',2,10,1.2,25,true,'Drag leaves out.'),T('m-g-wp','Water Plants','2/2','Long',2,7,1,20,true,'Water the plants.'),T('m-g-wir','Fix Wiring','2 or 3','Common',2,9,1,25,false,'Never 1st wire on MIRA.',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'lab':[T('m-lb-art','Assemble Artifact','1/1','Short',2,9,1,22,true,'Put crystal shards together.'),T('m-lb-srt','Sort Samples','1/1','Short',2.5,9,1.5,22,true,'Sort fossils/gems/plants.'),T('m-lb-wir','Fix Wiring','3rd only','Common',2,9,1,25,true,'Laboratory is ALWAYS 3rd (last) on MIRA!',{common:'Fix Wiring'})],
+            'reactor':[T('m-r-st','Start Reactor','1/1','Long',13,38,10,60,true,'Simon Says 5 rounds.'),T('m-r-mn','Unlock Manifolds','1/1','Short',1.8,9,1.2,25,true,'Tap 1–10 in order.'),T('m-r-div','Divert Power','1/2','Long',0.6,4.5,0.3,15,false,'Push switch up in Reactor.')],
+            'office':[T('m-o-pd','Process Data','1/1','Short',10,14,9.5,28,true,'Fixed ~10.5–12s transfer.',{fixed:true})],
+            'admin':[T('m-a-id','Enter ID Code','1/1','Common',2,10,1,25,true,'Common task on MIRA!',{common:'Enter ID Code'}),T('m-a-ch','Chart Course','1/1','Short',1.5,7.5,1,20,true,'Drag ship path.')]
+          },
+          uniqueTasks:[
+            {name:'Fix Wiring',type:'Common'},{name:'Enter ID Code',type:'Common'},
+            {name:'Assemble Artifact',type:'Short'},{name:'Buy Beverage',type:'Short'},{name:'Chart Course',type:'Short'},{name:'Clean O2 Filter',type:'Short'},{name:'Clean Vent',type:'Short'},{name:'Empty Garbage',type:'Short'},{name:'Fuel Engines',type:'Short'},{name:'Measure Weather',type:'Short'},{name:'Prime Shields',type:'Short'},{name:'Process Data',type:'Short'},{name:'Sort Samples',type:'Short'},{name:'Unlock Manifolds',type:'Short'},
+            {name:'Clear Asteroids',type:'Long'},{name:'Divert Power',type:'Long'},{name:'Start Reactor',type:'Long'},{name:'Submit Scan',type:'Long'},{name:'Water Plants',type:'Long'}
+          ]
+        },
+        polus: {
+          id:'polus', name:'Polus', badge:'6 Wires', wireCommon:true,
+          wireDirNote:'Electrical → O2 → Office → Decontamination → Lab (Right) → Lab (Left)',
+          visualNote:'Clear Asteroids (Weapons) and Submit Scan (Lab) are visual on Polus.',
+          hullPath:'M 50 90 L 850 90 L 850 475 L 50 475 Z',
+          corridors:[
+            [180,170,450,170],[450,170,450,350],[180,320,450,320],[450,260,720,260],[720,170,720,400],[560,390,720,390]
+          ],
+          rooms:[
+            {key:'dropship',   name:'Dropship',      x:395, y:102, w:118, h:82,  cx:454, cy:143, rx:12},
+            {key:'security',   name:'Security',      x:90,  y:140, w:108, h:76,  cx:144, cy:178, rx:12},
+            {key:'electrical', name:'Electrical',    x:108, y:264, w:126, h:86,  cx:171, cy:300, rx:12, wire:true},
+            {key:'o2',         name:'O2',            x:164, y:386, w:116, h:74,  cx:222, cy:418, rx:12, wire:true},
+            {key:'storage',    name:'Storage',       x:316, y:294, w:98,  h:78,  cx:365, cy:333, rx:12},
+            {key:'weapons',    name:'Weapons',       x:330, y:396, w:106, h:68,  cx:383, cy:430, rx:12},
+            {key:'comms',      name:'Comms',         x:462, y:396, w:96,  h:68,  cx:510, cy:430, rx:12},
+            {key:'office',     name:'Office',        x:484, y:228, w:122, h:88,  cx:545, cy:264, rx:12, wire:true},
+            {key:'decontam',   name:'Decontam.',     x:632, y:328, w:102, h:68,  cx:683, cy:356, rx:12, wire:true},
+            {key:'specimen',   name:'Specimen',      x:632, y:414, w:116, h:54,  cx:690, cy:441, rx:12},
+            {key:'lab-right',  name:'Lab (Right)',   x:706, y:126, w:122, h:88,  cx:767, cy:162, rx:12, wire:true},
+            {key:'lab-left',   name:'Lab (Left)',    x:556, y:126, w:126, h:88,  cx:619, cy:162, rx:12, wire:true}
+          ],
+          wires:[
+            {id:0,key:'electrical', name:'Electrical',    short:'Elec', x:171, y:334, label:'#1'},
+            {id:1,key:'o2',         name:'O2',            short:'O2',   x:222, y:444, label:'#2'},
+            {id:2,key:'office',     name:'Office',        short:'Off',  x:545, y:298, label:'#3'},
+            {id:3,key:'decontam',   name:'Decontam.',     short:'Dec',  x:683, y:382, label:'#4'},
+            {id:4,key:'lab-right',  name:'Lab (Right)',   short:'LabR', x:767, y:196, label:'#5'},
+            {id:5,key:'lab-left',   name:'Lab (Left)',    short:'LabL', x:619, y:196, label:'#6'}
+          ],
+          tasks:{
+            'dropship':[T('p-d-key','Insert Keys','1/1','Common',1.5,6,1,20,true,'Common task in Dropship!',{common:'Insert Keys'}),T('p-d-cht','Chart Course','1/1','Short',1.5,7.5,1,20,true,'Drag ship path.')],
+            'security':[T('p-s-cam','Security Cameras','1/1','Short',0.5,10,0.2,20,false,'Info panel only (not a task).')],
+            'electrical':[T('p-e-dl','Download Data','1/2','Long',8.2,11.5,8,25,false,'Fixed ~8.7s.',{fixed:true}),T('p-e-wir','Fix Wiring','1st only','Common',2,9,1,25,false,'Electrical is ALWAYS 1st on Polus.',{common:'Fix Wiring'})],
+            'o2':[T('p-o-fc','Fill Canisters','1/1','Short',6.5,12,5.5,25,true,'Takes ~7s+ to fill both.'),T('p-o-mt','Monitor Tree','1/1','Short',1.5,6,1,20,true,'Slide 4 tree sliders.'),T('p-o-wir','Fix Wiring','1 or 2','Common',2,9,1,25,false,'Never 3rd on Polus.',{common:'Fix Wiring'})],
+            'storage':[T('p-st-fl','Fuel Engines','1A/2A','Long',2.5,6.5,2,20,false,'Fill gas can (~3.5s).')],
+            'weapons':[T('p-w-ast','Clear Asteroids','1/1','Short',10,30,8,45,true,'SHORT visual task on Polus!',{visual:true}),T('p-w-dl','Download Data','1/2','Long',8.2,11.5,8,25,false,'Fixed ~8.7s.',{fixed:true})],
+            'comms':[T('p-c-up','Upload Data','2/2','Long',8.2,11.5,8,25,true,'Fixed ~8.7s upload in Comms!',{fixed:true}),T('p-c-wifi','Reboot Wifi','1/1','Long',0.6,4.5,0.3,65,false,'Flip down, leave for 60s wait, flip up.')],
+            'office':[T('p-of-crd','Swipe Card','1/1','Common',1.2,12,0.8,25,true,'Common task in Office.',{common:'Swipe Card'}),T('p-of-bp','Scan Boarding Pass','1/1','Common',1.5,7,1,20,true,'Common task in Office.',{common:'Scan Boarding Pass'}),T('p-of-wir','Fix Wiring','1, 2 or 3','Common',2,9,1,25,false,'Only 1 combo ends at Office.',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'decontam':[T('p-dc-wir','Fix Wiring','1, 2 or 3','Common',2,9,1,25,false,'Only 1 combo starts at Decontam.',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'specimen':[T('p-sp-st','Start Reactor','1/1','Long',13,38,10,60,true,'Simon Says 5 rounds.'),T('p-sp-mn','Unlock Manifolds','1/1','Short',1.8,9,1.2,25,true,'Tap 1–10.'),T('p-sp-sa','Store Artifacts','1/1','Short',2,9,1,25,true,'Place 4 artifacts.')],
+            'lab-right':[T('p-lr-scn','Submit Scan','1/1','Short',9.5,12,9,25,true,'SHORT 10s visual scan on Polus!',{fixed:true,visual:true}),T('p-lr-tl','Align Telescope','1/1','Short',2,10,1,25,true,'Match target object.'),T('p-lr-wir','Fix Wiring','2 or 3','Common',2,9,1,25,false,'Right Lab panel (#5).',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'lab-left':[T('p-ll-sm','Inspect Sample','1/2','Long',0.6,5,0.3,65,false,'Start & leave during 60s timer.'),T('p-ll-wir','Fix Wiring','3rd only','Common',2,9,1,25,true,'Left Lab (Bathroom) is ALWAYS 3rd (last)!',{common:'Fix Wiring'})]
+          },
+          uniqueTasks:[
+            {name:'Fix Wiring',type:'Common'},{name:'Insert Keys',type:'Common'},{name:'Scan Boarding Pass',type:'Common'},{name:'Swipe Card',type:'Common'},
+            {name:'Align Telescope',type:'Short'},{name:'Chart Course',type:'Short'},{name:'Clear Asteroids',type:'Short'},{name:'Empty Garbage',type:'Short'},{name:'Fill Canisters',type:'Short'},{name:'Monitor Tree',type:'Short'},{name:'Record Temperature',type:'Short'},{name:'Repair Drill',type:'Short'},{name:'Store Artifacts',type:'Short'},{name:'Submit Scan',type:'Short'},{name:'Unlock Manifolds',type:'Short'},
+            {name:'Fix Weather Node',type:'Long'},{name:'Fuel Engines',type:'Long'},{name:'Inspect Sample',type:'Long'},{name:'Open Waterways',type:'Long'},{name:'Reboot Wifi',type:'Long'},{name:'Start Reactor',type:'Long'},{name:'Upload Data',type:'Long'}
+          ]
+        },
+        airship: {
+          id:'airship', name:'The Airship', badge:'7 Wires', wireCommon:true,
+          wireDirNote:'Viewing Deck → Engine Room → Main Hall → Showers → Lounge → Cargo Bay → Meeting Room',
+          visualNote:'The Airship has NO visual tasks at all!',
+          hullPath:'M 45 200 L 140 90 L 760 90 L 860 200 L 860 360 L 760 465 L 140 465 L 45 360 Z',
+          corridors:[
+            [180,280,740,280],[290,145,290,415],[500,145,500,415],[680,145,680,375]
+          ],
+          rooms:[
+            {key:'cockpit',   name:'Cockpit',      x:68,  y:168, w:98,  h:86,  cx:117, cy:211, rx:14},
+            {key:'armory',    name:'Armory',       x:68,  y:290, w:98,  h:78,  cx:117, cy:329, rx:12},
+            {key:'viewing',   name:'Viewing Deck', x:190, y:368, w:112, h:82,  cx:246, cy:400, rx:12, wire:true},
+            {key:'engine',    name:'Engine Room',  x:190, y:214, w:112, h:112, cx:246, cy:256, rx:12, wire:true},
+            {key:'mainhall',  name:'Main Hall',    x:324, y:208, w:130, h:108, cx:389, cy:252, rx:12, wire:true},
+            {key:'showers',   name:'Showers',      x:476, y:336, w:116, h:90,  cx:534, cy:372, rx:12, wire:true},
+            {key:'electrical',name:'Electrical',   x:326, y:348, w:122, h:84,  cx:387, cy:390, rx:12},
+            {key:'lounge',    name:'Lounge',       x:614, y:336, w:116, h:90,  cx:672, cy:372, rx:12, wire:true},
+            {key:'cargo',     name:'Cargo Bay',    x:730, y:204, w:112, h:112, cx:786, cy:248, rx:12, wire:true},
+            {key:'meeting',   name:'Meeting Rm',   x:556, y:102, w:132, h:84,  cx:622, cy:136, rx:12, wire:true},
+            {key:'kitchen',   name:'Kitchen',      x:190, y:106, w:112, h:76,  cx:246, cy:144, rx:12},
+            {key:'vault',     name:'Vault',        x:330, y:102, w:108, h:80,  cx:384, cy:142, rx:12}
+          ],
+          wires:[
+            {id:0,key:'viewing',  name:'Viewing Deck', short:'View', x:246, y:434, label:'#1'},
+            {id:1,key:'engine',   name:'Engine Room',  short:'Eng',  x:246, y:304, label:'#2'},
+            {id:2,key:'mainhall', name:'Main Hall',    short:'Hall', x:389, y:294, label:'#3'},
+            {id:3,key:'showers',  name:'Showers',      short:'Shwr', x:534, y:408, label:'#4'},
+            {id:4,key:'lounge',   name:'Lounge',       short:'Lng',  x:672, y:408, label:'#5'},
+            {id:5,key:'cargo',    name:'Cargo Bay',    short:'Crgo', x:786, y:294, label:'#6'},
+            {id:6,key:'meeting',  name:'Meeting Room', short:'Meet', x:622, y:168, label:'#7'}
+          ],
+          tasks:{
+            'cockpit':[T('a-ck-str','Stabilize Steering','1/1','Short',0.4,4,0.2,15,true,'Fast crosshair tap.'),T('a-ck-div','Accept Diverted Power','2/2','Short',0.5,4.5,0.3,15,true,'Quick switch flip.')],
+            'armory':[T('a-ar-pis','Put Away Pistols','1/1','Short',1.5,6,1,18,true,'Drag pistols onto rack.'),T('a-ar-rif','Put Away Rifles','1/1','Short',1.5,6,1,18,true,'Drag rifles onto rack.')],
+            'viewing':[T('a-vw-wir','Fix Wiring','1st only','Common',2,9,1,25,false,'Viewing Deck is ALWAYS 1st on Airship!',{common:'Fix Wiring'}),T('a-vw-dl','Download Data','1/2','Long',8.2,11.5,8,25,false,'Fixed ~8.7s.',{fixed:true})],
+            'engine':[T('a-en-fl','Fuel Engines','1/2','Long',2.5,6.5,2,20,true,'Pour fuel into engine.'),T('a-en-wir','Fix Wiring','1 or 2','Common',2,9,1,25,false,'Never 3rd on Airship.',{common:'Fix Wiring'})],
+            'mainhall':[T('a-mh-dp','Develop Photos','1/2','Long',0.6,5,0.3,65,false,'Start developing, leave during 60s wait.'),T('a-mh-dec','Decontaminate','1/1','Short',1.5,6,1,20,true,'Spray nozzles (~2–5s).'),T('a-mh-wir','Fix Wiring','1, 2 or 3','Common',2,9,1,25,false,'Only 1 combo ends at Main Hall.',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'showers':[T('a-sh-tw','Pick Up Towels','1/1','Short',2,9,1,22,true,'Collect towels around room.'),T('a-sh-fx','Fix Shower','1/1','Short',1.5,6,1,18,true,'Hammer showerhead.'),T('a-sh-wir','Fix Wiring','1, 2 or 3','Common',2,9,1,25,false,'Middle of Airship order.',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'electrical':[T('a-el-cal','Calibrate Distributor','1/1','Short',2,15,1.5,30,true,'3 spinning rings.'),T('a-el-brk','Reset Breakers','1/1','Long',8,26,6,45,true,'Flip 1–7 in numerical order.'),T('a-el-div','Divert Power','1/2','Short',0.6,4.5,0.3,15,false,'Push switch up.')],
+            'lounge':[T('a-ln-tl','Clean Toilet','1/1','Short',1.5,6,1,18,true,'Plunge toilet.'),T('a-ln-wir','Fix Wiring','1, 2 or 3','Common',2,9,1,25,false,'Only 1 combo starts at Lounge.',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'cargo':[T('a-cg-fl','Fuel Engines','1/2','Long',2.5,6.5,2,20,false,'Fill gas can.'),T('a-cg-sf','Unlock Safe','1/1','Long',5,18,3,35,true,'Turn dial to 3 numbers.'),T('a-cg-wir','Fix Wiring','2 or 3','Common',2,9,1,25,false,'Never 1st on Airship.',{common:'Fix Wiring',barNote:'Only if 3rd'})],
+            'meeting':[T('a-mt-id','Enter ID Code','1/1','Common',2,10,1,25,true,'Common task in Meeting Room.',{common:'Enter ID Code'}),T('a-mt-wir','Fix Wiring','3rd only','Common',2,9,1,25,true,'Meeting Room is ALWAYS 3rd (last)!',{common:'Fix Wiring'})],
+            'kitchen':[T('a-kt-bg','Make Burger','1/1','Short',2,9,1,22,true,'Stack ingredients per slip.'),T('a-kt-gar','Empty Garbage','1/2','Long',1.5,5.5,1,20,false,'NOT visual on Airship.')],
+            'vault':[T('a-vl-rb','Polish Ruby','1/1','Short',1.5,6,1,20,true,'Rub smudges off ruby.'),T('a-vl-mn','Dress Mannequin','1/1','Short',1.5,7,1,20,true,'Match outfit pieces.')]
+          },
+          uniqueTasks:[
+            {name:'Fix Wiring',type:'Common'},{name:'Enter ID Code',type:'Common'},
+            {name:'Calibrate Distributor',type:'Short'},{name:'Clean Toilet',type:'Short'},{name:'Clean Vent',type:'Short'},{name:'Decontaminate',type:'Short'},{name:'Divert Power',type:'Short'},{name:'Dress Mannequin',type:'Short'},{name:'Fix Shower',type:'Short'},{name:'Make Burger',type:'Short'},{name:'Pick Up Towels',type:'Short'},{name:'Polish Ruby',type:'Short'},{name:'Put Away Pistols',type:'Short'},{name:'Put Away Rifles',type:'Short'},{name:'Stabilize Steering',type:'Short'},
+            {name:'Develop Photos',type:'Long'},{name:'Empty Garbage',type:'Long'},{name:'Fuel Engines',type:'Long'},{name:'Reset Breakers',type:'Long'},{name:'Start Reactor',type:'Long'},{name:'Unlock Safe',type:'Long'}
+          ]
+        },
+        fungle: {
+          id:'fungle', name:'The Fungle', badge:'Short Wire!', wireCommon:false,
+          wireDirNote:'On The Fungle, Fix Wiring is a 1-stage SHORT task (Dropship or Comms) — NOT a Common order task!',
+          visualNote:'The Fungle has NO visual tasks at all!',
+          hullPath:'M 45 120 L 855 120 L 855 470 L 45 470 Z',
+          corridors:[
+            [160,340,740,340],[300,200,300,340],[560,200,560,340],[710,160,710,340]
+          ],
+          rooms:[
+            {key:'dropship',   name:'Dropship',    x:68,  y:358, w:112, h:82, cx:124, cy:392, rx:12, wire:true},
+            {key:'cafeteria',  name:'Cafeteria',   x:204, y:358, w:114, h:82, cx:261, cy:399, rx:12},
+            {key:'storage',    name:'Storage',     x:342, y:358, w:108, h:82, cx:396, cy:399, rx:12},
+            {key:'splash',     name:'Splash Zone', x:476, y:358, w:122, h:82, cx:537, cy:399, rx:12},
+            {key:'kitchen',    name:'Kitchen',     x:624, y:358, w:110, h:82, cx:679, cy:399, rx:12},
+            {key:'jungle',     name:'Jungle',      x:240, y:214, w:140, h:96, cx:310, cy:262, rx:16},
+            {key:'lab',        name:'Laboratory',  x:412, y:214, w:122, h:96, cx:473, cy:262, rx:12},
+            {key:'greenhouse', name:'Greenhouse',  x:562, y:214, w:122, h:96, cx:623, cy:262, rx:12},
+            {key:'reactor',    name:'Reactor',     x:74,  y:152, w:112, h:92, cx:130, cy:198, rx:12},
+            {key:'mining',     name:'Mining Pit',  x:220, y:128, w:118, h:68, cx:279, cy:162, rx:12},
+            {key:'lookout',    name:'Lookout',     x:374, y:128, w:118, h:68, cx:433, cy:162, rx:12},
+            {key:'comms',      name:'Comms',       x:690, y:134, w:138, h:92, cx:759, cy:172, rx:12, wire:true}
+          ],
+          wires:[
+            {id:0,key:'dropship', name:'Dropship', short:'Drop', x:124, y:424, label:'1x'},
+            {id:1,key:'comms',    name:'Comms',    short:'Com',  x:759, y:210, label:'1x'}
+          ],
+          tasks:{
+            'dropship':[T('f-d-wir','Fix Wiring','1/1','Short',2,9,1,25,true,'SHORT 1-stage task on The Fungle (NOT Common)!'),T('f-d-rp','Replace Parts','2/2','Short',1.5,6,1,18,true,'Install parts.')],
+            'cafeteria':[T('f-c-gar','Empty Garbage','1/1','Short',1.5,5.5,1,20,true,'NOT visual on Fungle.'),T('f-c-jug','Replace Water Jug','2/2','Short',2,7,1,20,true,'Mount jug.')],
+            'storage':[T('f-s-wp','Water Plants','1/2','Long',1.5,5,1,20,false,'Grab watering can.'),T('f-s-ef','Extract Fuel','2/2','Long',2,7,1,20,true,'Return fuel.')],
+            'splash':[T('f-sp-bs','Build Sandcastle','1/1','Short',1.5,5.5,1,18,true,'Lift green bucket off sand.'),T('f-sp-lw','Lift Weights','1/1','Short',3,10,2,25,true,'Complete reps.'),T('f-sp-tf','Throw Frisbee','1/1','Short',1,5,0.5,15,true,'Throw frisbee.'),T('f-sp-sh','Collect Shells','1/1','Short',1.5,6,1,20,true,'Gather shells.')],
+            'kitchen':[T('f-k-cg','Crank Generator','1/1','Short',1.5,7,1,20,true,'Crank until full.'),T('f-k-cv','Prep Vegetables','2/2','Long',2,8,1,22,true,'Chop veggies.'),T('f-k-cf','Cook Fish','2/2','Long',2,8,1,22,true,'Grill fish.')],
+            'jungle':[T('f-j-cs','Collect Samples','1/2','Common',1.5,6,1,20,false,'Common task! Take sample to Lab.',{common:'Collect Samples'}),T('f-j-mm','Monitor Mushroom','1/1','Short',1.5,6,1,20,true,'Scan mushroom.')],
+            'lab':[T('f-l-cs','Collect Samples','2/2','Common',1.5,6,1,20,true,'Common task! Finish sample in Lab.',{common:'Collect Samples'}),T('f-l-ar','Assemble Artifact','1/1','Short',2,9,1,22,true,'Assemble pieces.'),T('f-l-rt','Record Temperature','1/1','Short',1.5,6,1,20,true,'Match temp.')],
+            'greenhouse':[T('f-g-cv','Collect Vegetables','1/2','Long',1.5,6,1,20,false,'Pick veggies.'),T('f-g-wp','Water Plants','2/2','Long',2,7,1,20,true,'Water plants.')],
+            'reactor':[T('f-r-rt','Record Temperature','1/1','Short',1.5,6,1,20,true,'Match temp.'),T('f-r-rp','Replace Parts','1/2','Short',1.5,6,1,18,false,'Grab replacement parts.')],
+            'mining':[T('f-m-mo','Mine Ores','1/1','Long',2,9,1,25,true,'Break rocks for ore.'),T('f-m-pg','Polish Gem','1/1','Long',1.5,6,1,20,true,'Clean gem.')],
+            'lookout':[T('f-lo-id','Enter ID Code','1/1','Common',2,10,1,25,true,'Common task in Lookout!',{common:'Enter ID Code'})],
+            'comms':[T('f-co-wir','Fix Wiring','1/1','Short',2,9,1,25,true,'SHORT 1-stage task on The Fungle (NOT Common)!'),T('f-co-fa','Fix Antenna','1/1','Short',1.5,6,1,20,true,'Align antenna.'),T('f-co-fs','Find Signal','1/1','Short',2,8,1,22,true,'Match waveform.')]
+          },
+          uniqueTasks:[
+            {name:'Collect Samples',type:'Common'},{name:'Enter ID Code',type:'Common'},
+            {name:'Assemble Artifact',type:'Short'},{name:'Build Sandcastle',type:'Short'},{name:'Collect Shells',type:'Short'},{name:'Crank Generator',type:'Short'},{name:'Empty Garbage',type:'Short'},{name:'Find Signal',type:'Short'},{name:'Fix Antenna',type:'Short'},{name:'Fix Wiring',type:'Short'},{name:'Lift Weights',type:'Short'},{name:'Monitor Mushroom',type:'Short'},{name:'Play Video Game',type:'Short'},{name:'Record Temperature',type:'Short'},{name:'Throw Frisbee',type:'Short'},
+            {name:'Collect Vegetables',type:'Long'},{name:'Cook Fish',type:'Long'},{name:'Extract Fuel',type:'Long'},{name:'Help Critter',type:'Long'},{name:'Hoist Supplies',type:'Long'},{name:'Mine Ores',type:'Long'},{name:'Polish Gem',type:'Long'},{name:'Water Plants',type:'Long'}
+          ]
+        }
+      };
+
+      function getCombosForMap(map) {
+        if (!map.wireCommon) return [];
+        const n = map.wires.length;
+        const res = [];
+        for (let i = 0; i < n; i++)
+          for (let j = i + 1; j < n; j++)
+            for (let k = j + 1; k < n; k++)
+              res.push([i, j, k]);
+        return res;
+      }
+
+      // Per-map state
+      const state = {
+        mapId: 'skeld',
+        mode: 'wiring', // 'wiring' | 'tasks'
+        hasWiresCommonTask: true,
+        selected: [],
+        showGuideArrows: true,
+        showOnlyMatching: true,
+        // Task timer + Lobby deduction
+        activeRoomKey: 'medbay',
+        activeTaskId: 'med-scn',
+        taskViewMode: 'check',
+        approxMode: true,
+        durationSec: 10,
+        visualsEnabled: true,
+        sawVisual: true,
+        lobbySettings: { Common: 'unknown', Short: 'unknown', Long: 'unknown' },
+        commonOwned: {}, // e.g., { 'Swipe Card': true }
+        claims: [],
+        nextClaimId: 1,
+        log: [],
+        stopwatchRunning: false,
+        stopwatchStartMs: 0,
+        stopwatchTimerId: null,
+        soundEnabled: true
+      };
+
+      // Audio
+      let audioCtx = null;
+      function playTone(type) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) { const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return; audioCtx = new Ctx(); }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          if (type === 'ok') { osc.type='sine'; osc.frequency.setValueAtTime(560,now); osc.frequency.exponentialRampToValueAtTime(760,now+0.08); gain.gain.setValueAtTime(0.08,now); gain.gain.exponentialRampToValueAtTime(0.001,now+0.14); osc.start(now); osc.stop(now+0.15); }
+          else if (type === 'complete') { osc.type='triangle'; osc.frequency.setValueAtTime(523.25,now); osc.frequency.setValueAtTime(659.25,now+0.07); osc.frequency.setValueAtTime(783.99,now+0.14); gain.gain.setValueAtTime(0.09,now); gain.gain.exponentialRampToValueAtTime(0.001,now+0.34); osc.start(now); osc.stop(now+0.35); }
+          else if (type === 'impostor') { osc.type='sawtooth'; osc.frequency.setValueAtTime(210,now); osc.frequency.linearRampToValueAtTime(140,now+0.18); gain.gain.setValueAtTime(0.08,now); gain.gain.exponentialRampToValueAtTime(0.001,now+0.32); osc.start(now); osc.stop(now+0.33); }
+          else { osc.type='sine'; osc.frequency.setValueAtTime(340,now); osc.frequency.exponentialRampToValueAtTime(220,now+0.09); gain.gain.setValueAtTime(0.05,now); gain.gain.exponentialRampToValueAtTime(0.001,now+0.11); osc.start(now); osc.stop(now+0.12); }
+        } catch (err) {}
+      }
+
+      const $ = id => document.getElementById(id);
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      function createSvg(tag, attrs = {}) {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+        return node;
+      }
+
+      const getMap = () => MAPS[state.mapId];
+      const getActiveTask = () => {
+        const m = getMap();
+        const list = m.tasks[state.activeRoomKey] || Object.values(m.tasks)[0];
+        return list.find(t => t.id === state.activeTaskId) || list[0];
+      };
+
+      function switchMap(mapId) {
+        stopStopwatch(false);
+        state.mapId = mapId;
+        state.selected = [];
+        state.claims = [];
+        state.log = [];
+        state.lobbySettings = { Common: 'unknown', Short: 'unknown', Long: 'unknown' };
+        state.commonOwned = {};
+        const m = getMap();
+        const firstKey = Object.keys(m.tasks)[0];
+        state.activeRoomKey = mapId === 'skeld' || mapId === 'dleks' ? 'medbay' : firstKey;
+        const firstTask = m.tasks[state.activeRoomKey][0];
+        state.activeTaskId = firstTask.id;
+        state.durationSec = firstTask.fixed ? (firstTask.id.includes('scn') ? 10 : 8.7) : Math.round(((firstTask.minOk + firstTask.maxOk) / 2) * 2) / 2;
+        playTone('ok');
+        populateDropdowns();
+        render();
+      }
+
+      function populateDropdowns() {
+        const m = getMap();
+        const rd = $('roomSelectDropdown');
+        rd.innerHTML = '';
+        m.rooms.forEach(r => {
+          if (r.hidden && !m.tasks[r.key]) return;
+          const opt = document.createElement('option');
+          opt.value = r.key;
+          opt.textContent = r.name;
+          rd.appendChild(opt);
+        });
+        const cd = $('claimTaskSelect');
+        cd.innerHTML = '';
+        ['Common', 'Short', 'Long'].forEach(cat => {
+          const items = m.uniqueTasks.filter(t => t.type === cat);
+          if (!items.length) return;
+          const og = document.createElement('optgroup');
+          og.label = `${cat} Tasks`;
+          items.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = `${t.type}::${t.name}`;
+            opt.textContent = t.name;
+            og.appendChild(opt);
+          });
+          cd.appendChild(og);
+        });
+      }
+
+      function evaluateWiring() {
+        const m = getMap();
+        if (!m.wireCommon) {
+          return {
+            status: 'valid-progress', badge: 'SHORT TASK MAP',
+            title: 'On The Fungle, Fix Wiring is only 1 stage!',
+            reason: m.wireDirNote,
+            invalidIndex: -1, matchingCombos: [], validNext: new Set(), allCombos: []
+          };
+        }
+        const allCombos = getCombosForMap(m);
+        const n = m.wires.length;
+        const seq = state.selected;
+        if (!state.hasWiresCommonTask && seq.length > 0) {
+          return { status:'impostor', badge:'IMPOSTOR!', title:`${m.wires[seq[0]].name} — Fake Common Task!`, reason:'Fix Wiring is a Common Task. If you do NOT have it, NO crewmate has it!', invalidIndex:0, matchingCombos:[], validNext:new Set(), allCombos };
+        }
+        if (!state.hasWiresCommonTask) {
+          return { status:'warn', badge:'No Wires Lobby', title:'Anyone doing wires right now is an Impostor', reason:'Click any wire panel if you catch someone standing on it.', invalidIndex:-1, matchingCombos:[], validNext:new Set(), allCombos };
+        }
+        if (seq.length === 0) {
+          return { status:'idle', badge:'Ready', title:`Select the 1st wire room on ${m.name}`, reason:`Valid order (${allCombos.length} combos): ${m.wireDirNote}.`, invalidIndex:-1, matchingCombos:allCombos, validNext:new Set(Array.from({length:n-2},(_,i)=>i)), allCombos };
+        }
+        for (let i = 0; i < seq.length; i++) {
+          const id = seq[i], w = m.wires[id];
+          if (i > 0 && seq.slice(0, i).includes(id)) {
+            return { status:'impostor', badge:'IMPOSTOR!', title:`Duplicate panel: ${w.name}`, reason:`Cannot do ${w.name} wiring twice in the same task.`, invalidIndex:i, matchingCombos:[], validNext:new Set(), allCombos };
+          }
+          if (i > 0 && id < seq[i - 1]) {
+            const prev = m.wires[seq[i - 1]];
+            return { status:'impostor', badge:'IMPOSTOR!', title:`Backwards jump: ${prev.name} → ${w.name}`, reason:`Impossible! ${w.name} (${w.label}) always comes BEFORE ${prev.name} (${prev.label}) on ${m.name}.`, invalidIndex:i, matchingCombos:[], validNext:new Set(), allCombos };
+          }
+          if (i === 0 && id > n - 3) {
+            return { status:'impostor', badge:'IMPOSTOR!', title:`${w.name} can NEVER be the 1st wire`, reason:`Not enough panels remain after ${w.name} to finish 3 wires on ${m.name}.`, invalidIndex:i, matchingCombos:[], validNext:new Set(), allCombos };
+          }
+          if (i === 1 && (id === 0 || id === n - 1)) {
+            return { status:'impostor', badge:'IMPOSTOR!', title:`${w.name} can NEVER be the 2nd wire`, reason:id===0 ? `${w.name} is always 1st.` : `${w.name} is always 3rd (last).`, invalidIndex:i, matchingCombos:[], validNext:new Set(), allCombos };
+          }
+          if (i === 2 && id < 2) {
+            return { status:'impostor', badge:'IMPOSTOR!', title:`${w.name} can NEVER be the 3rd (last) wire`, reason:`The first two panels on ${m.name} can never be the final wire.`, invalidIndex:i, matchingCombos:[], validNext:new Set(), allCombos };
+          }
+        }
+        const matchingCombos = allCombos.filter(c => seq.every((r, idx) => c[idx] === r));
+        const validNext = new Set();
+        if (seq.length < 3) matchingCombos.forEach(c => validNext.add(c[seq.length]));
+        if (seq.length === 3) {
+          return { status:'valid-complete', badge:'VALID PATH ✓', title:seq.map(i=>m.wires[i].name).join(' → '), reason:`Legal ${m.name} sequence! Task bar only moves after the 3rd wire finishes.`, invalidIndex:-1, matchingCombos, validNext, allCombos };
+        }
+        const nextNames = [...validNext].map(i=>m.wires[i].name).join(', ');
+        return { status:'valid-progress', badge:`VALID SO FAR (${matchingCombos.length})`, title:`Pick wire #${seq.length+1} to keep checking`, reason:`Next valid room${validNext.size>1?'s':''}: ${nextNames}. Anything else = Impostor!`, invalidIndex:-1, matchingCombos, validNext, allCombos };
+      }
+
+      function evaluateTaskCheck(task, sec) {
+        const m = getMap();
+        const rObj = m.rooms.find(r => r.key === state.activeRoomKey) || { name: state.activeRoomKey };
+        const t = Number.isFinite(sec) ? sec : 0;
+        if (state.taskViewMode === 'ref') {
+          return { status:'valid-progress', badge:'EXPECTED GUIDE', title:`${task.name} in ${rObj.name}: ${task.minOk}–${task.maxOk}s`, reason:`${task.tip} ${task.movesBar?'Task bar moves when done.':(task.barNote?`Task bar: ${task.barNote}.`:'Task bar does NOT move here.')}` };
+        }
+        if (state.lobbySettings[task.type] === 'off') {
+          return { status:'impostor', badge:'IMPOSTOR!', title:`${task.type} tasks are DISABLED on ${m.name}!`, reason:`You set ${task.type} to OFF. No crewmate can have ${task.name}.` };
+        }
+        if (task.common === 'Fix Wiring' && !state.hasWiresCommonTask) {
+          return { status:'impostor', badge:'IMPOSTOR!', title:`${task.name} — Fake Common Task!`, reason:'You toggled No Wires! Fix Wiring is a Common Task on this map.' };
+        }
+        if (task.common && task.common !== 'Fix Wiring' && state.commonOwned[task.common] === false) {
+          return { status:'impostor', badge:'IMPOSTOR!', title:`${task.name} — Fake Common Task!`, reason:`You said you do NOT have ${task.common}. Since it is a Common Task, nobody has it!` };
+        }
+        if (task.visual && state.visualsEnabled && !state.sawVisual) {
+          return { status:'impostor', badge:'IMPOSTOR!', title:`No visual effect on ${task.name}!`, reason:`Visual Tasks are ON and ${task.name} must show an animation.` };
+        }
+        const buf = state.approxMode ? 1.5 : 0;
+        const effHardMin = Math.max(0.2, task.hardMin - buf);
+        const effMaxOk = task.maxOk + buf;
+        if (t < effHardMin) return { status:'impostor', badge:'TOO FAST — SUS!', title:`~${t.toFixed(1)}s is too short for ${task.name}`, reason:task.fixed?`Fixed timer (${task.minOk}s+). Leaving at ~${t.toFixed(1)}s means they didn't finish.`:`Normally ${task.minOk}–${task.maxOk}s${buf?' (±1.5s buffer)':''}.` };
+        if (t < task.minOk) return { status:'warn', badge:buf?'APPROX. BORDERLINE':'BORDERLINE FAST', title:`~${t.toFixed(1)}s is slightly short for ${task.name}`, reason:`Normally ${task.minOk}–${task.maxOk}s. Double-check the task bar!` };
+        if (t <= task.maxOk) return { status:'valid-complete', badge:'VALID TIME ✓', title:`~${t.toFixed(1)}s matches ${task.name} in ${rObj.name}`, reason:`${task.movesBar?'Task bar SHOULD move.':(task.barNote?`Bar: ${task.barNote}.`:'Task bar does NOT move on this stage.')} ${task.tip}` };
+        if (buf && t <= effMaxOk) return { status:'valid-complete', badge:'APPROX. VALID ✓', title:`~${t.toFixed(1)}s is close enough for ${task.name}`, reason:`Accepted with your ±1.5s approx. buffer (normal: ${task.minOk}–${task.maxOk}s).` };
+        return { status:'warn', badge:'LONGER THAN USUAL', title:`~${t.toFixed(1)}s is long for ${task.name}`, reason:`Expected ${task.minOk}–${task.maxOk}s. Extra time could be AFK, struggling, or faking.` };
+      }
+
+      function renderVerdict(ev) {
+        const banner = $('verdictBanner');
+        banner.classList.remove('verdict-impostor');
+        const mapCls = {
+          impostor:['bg-red-950/55 border-red-500/70 verdict-impostor','bg-red-500/20 text-red-400 border-red-500/40','bg-red-500 text-white','<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'],
+          'valid-complete':['bg-emerald-950/45 border-emerald-500/60','bg-emerald-500/20 text-emerald-400 border-emerald-500/40','bg-emerald-500/25 text-emerald-300','<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'],
+          'valid-progress':['bg-sky-950/40 border-sky-500/50','bg-sky-500/20 text-sky-400 border-sky-500/40','bg-sky-500/25 text-sky-300','<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'],
+          warn:['bg-amber-950/40 border-amber-500/50','bg-amber-500/20 text-amber-400 border-amber-500/40','bg-amber-500/25 text-amber-300','<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'],
+          idle:['bg-slate-900/90 border-slate-700/80','bg-sky-500/15 text-sky-400 border-sky-500/30','bg-sky-500/20 text-sky-300','<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>']
+        }[ev.status];
+        banner.className = `rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-all duration-200 ${mapCls[0]}`;
+        $('verdictIconWrap').className = `w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${mapCls[1]}`;
+        $('verdictBadge').className = `text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${mapCls[2]}`;
+        $('verdictIcon').innerHTML = mapCls[3];
+        $('verdictBadge').textContent = ev.badge;
+        $('verdictTitle').textContent = ev.title;
+        $('verdictReason').textContent = ev.reason;
+      }
+
+      function renderMapSelector() {
+        const bar = $('mapSelectorBar');
+        bar.innerHTML = '';
+        Object.values(MAPS).forEach(m => {
+          const active = m.id === state.mapId;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-selected', String(active));
+          b.className = active
+            ? 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-sky-500/20 text-sky-200 border border-sky-500/50 flex items-center gap-1.5'
+            : 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-950/60 text-slate-400 border border-slate-800 hover:border-slate-600 hover:text-white flex items-center gap-1.5';
+          b.innerHTML = `<span>${m.name}</span><span class="text-[9px] font-mono-num px-1.5 py-0.5 rounded ${active?'bg-sky-500/25 text-sky-200':'bg-slate-800 text-slate-500'}">${m.badge}</span>`;
+          b.addEventListener('click', () => switchMap(m.id));
+          bar.appendChild(b);
+        });
+      }
+
+      function renderMapSvg(wiringEv, taskEv) {
+        const m = getMap();
+        $('hullLayer').innerHTML = '';
+        $('corridorLayer').innerHTML = '';
+        $('roomsLayer').innerHTML = '';
+        $('guideLayer').innerHTML = '';
+        $('pathLayer').innerHTML = '';
+        $('nodesLayer').innerHTML = '';
+        $('taskBadgesLayer').innerHTML = '';
+
+        // Hull
+        $('hullLayer').appendChild(createSvg('path', { d: m.hullPath, fill: '#0b1220', stroke: '#1e293b', 'stroke-width': '3' }));
+
+        // Corridors
+        m.corridors.forEach(([x1, y1, x2, y2]) => {
+          $('corridorLayer').appendChild(createSvg('line', { x1, y1, x2, y2, class: 'map-corridor', 'stroke-width': '20' }));
+        });
+
+        // Logged room status for Task Timer mode
+        const loggedStatus = {};
+        state.log.forEach(item => { loggedStatus[item.roomKey] = item.status; });
+
+        // Rooms
+        m.rooms.forEach(r => {
+          if (r.hidden) return;
+          const isWire = !!r.wire;
+          const rect = createSvg('rect', {
+            x: r.x, y: r.y, width: r.w, height: r.h, rx: r.rx || 12,
+            class: `${isWire ? 'map-room-wire' : 'map-room'} ${state.mode === 'tasks' ? 'map-room-clickable' : ''}`
+          });
+
+          if (state.mode === 'wiring' && isWire && m.wireCommon) {
+            const wObj = m.wires.find(w => w.key === r.key);
+            if (wObj) {
+              const idx = state.selected.indexOf(wObj.id);
+              if (wiringEv.status === 'impostor' && wiringEv.invalidIndex === idx && idx !== -1) {
+                rect.setAttribute('fill', '#2a1219'); rect.setAttribute('stroke', '#ef4444'); rect.setAttribute('stroke-width', '3');
+              } else if (idx !== -1) {
+                rect.setAttribute('fill', '#102925'); rect.setAttribute('stroke', '#22c55e'); rect.setAttribute('stroke-width', '2.8');
+              } else if (wiringEv.validNext.has(wObj.id) && state.selected.length > 0 && state.selected.length < 3) {
+                rect.setAttribute('fill', '#132742'); rect.setAttribute('stroke', '#38bdf8'); rect.setAttribute('stroke-width', '2.5');
+              }
+            }
+          } else if (state.mode === 'tasks') {
+            if (r.key === state.activeRoomKey) {
+              rect.setAttribute('fill', taskEv.status === 'impostor' ? '#2a1219' : taskEv.status === 'valid-complete' ? '#102925' : '#2b2110');
+              rect.setAttribute('stroke', taskEv.status === 'impostor' ? '#ef4444' : taskEv.status === 'valid-complete' ? '#22c55e' : '#f59e0b');
+              rect.setAttribute('stroke-width', '3.2');
+            } else if (loggedStatus[r.key] === 'impostor') {
+              rect.setAttribute('fill', '#211319'); rect.setAttribute('stroke', '#ef4444'); rect.setAttribute('stroke-width', '2.2');
+            } else if (loggedStatus[r.key] === 'valid-complete') {
+              rect.setAttribute('fill', '#0f221f'); rect.setAttribute('stroke', '#22c55e'); rect.setAttribute('stroke-width', '2.2');
+            }
+          }
+
+          if (state.mode === 'tasks') {
+            rect.addEventListener('click', () => selectTaskRoom(r.key));
+          }
+          $('roomsLayer').appendChild(rect);
+
+          // Room labels
+          const labelY = isWire && state.mode === 'wiring' ? r.y + Math.min(34, r.h * 0.42) : r.y + r.h / 2 - 2;
+          const t = createSvg('text', {
+            x: r.x + r.w / 2, y: labelY, 'text-anchor': 'middle',
+            fill: isWire ? '#cbd5e1' : '#94a3b8',
+            'font-size': r.w < 70 ? '9.5' : '11', 'font-weight': '800', 'pointer-events': 'none'
+          });
+          t.textContent = r.name.toUpperCase();
+          $('roomsLayer').appendChild(t);
+
+          const taskCount = (m.tasks[r.key] || []).length;
+          const sub = createSvg('text', {
+            x: r.x + r.w / 2, y: labelY + 13, 'text-anchor': 'middle',
+            fill: '#64748b', 'font-size': '8.5', 'font-weight': '600', 'pointer-events': 'none'
+          });
+          if (state.mode === 'wiring' && isWire) {
+            const wObj = m.wires.find(w => w.key === r.key);
+            sub.textContent = wObj ? (m.wireCommon ? `ORDER ${wObj.label}` : 'SHORT WIRE') : '';
+          } else {
+            sub.textContent = `${taskCount} task${taskCount===1?'':'s'}`;
+          }
+          $('roomsLayer').appendChild(sub);
+
+          // Task check corner badge in Task Timer mode
+          if (state.mode === 'tasks' && loggedStatus[r.key]) {
+            const bx = r.x + r.w - 10, by = r.y + 10;
+            const isImp = loggedStatus[r.key] === 'impostor', isOk = loggedStatus[r.key] === 'valid-complete';
+            $('taskBadgesLayer').appendChild(createSvg('circle', { cx: bx, cy: by, r: '9', fill: isImp ? '#ef4444' : isOk ? '#22c55e' : '#f59e0b', stroke: '#0f172a', 'stroke-width': '2' }));
+            const bt = createSvg('text', { x: bx, y: by + 3.5, 'text-anchor': 'middle', fill: isImp ? '#fff' : '#052e16', 'font-size': '10', 'font-weight': '800' });
+            bt.textContent = isImp ? '✕' : isOk ? '✓' : '?';
+            $('taskBadgesLayer').appendChild(bt);
+          }
+        });
+
+        // Wiring guide arrows & interactive nodes
+        if (state.mode === 'wiring') {
+          if (state.showGuideArrows && m.wireCommon) {
+            const op = state.selected.length === 0 ? '0.55' : '0.16';
+            for (let i = 0; i < m.wires.length - 1; i++) {
+              const a = m.wires[i], b = m.wires[i + 1];
+              const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+              $('guideLayer').appendChild(createSvg('path', {
+                d: `M ${a.x} ${a.y} Q ${mx} ${my - 18} ${b.x} ${b.y}`,
+                fill: 'none', stroke: '#38bdf8', 'stroke-width': '2', 'stroke-dasharray': '6 5',
+                opacity: op, 'marker-end': 'url(#arrowCyan)'
+              }));
+            }
+          }
+
+          // Active path lines
+          for (let i = 1; i < state.selected.length; i++) {
+            const a = m.wires[state.selected[i - 1]], b = m.wires[state.selected[i]];
+            const bad = wiringEv.status === 'impostor' && i >= wiringEv.invalidIndex;
+            $('pathLayer').appendChild(createSvg('line', {
+              x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+              stroke: bad ? '#ef4444' : '#22c55e', 'stroke-width': bad ? '4.5' : '4',
+              'stroke-dasharray': bad ? '10 6' : '9 5',
+              'marker-end': bad ? 'url(#arrowBad)' : 'url(#arrowSafe)', class: 'path-animated'
+            }));
+          }
+
+          // Wire nodes
+          m.wires.forEach(w => {
+            const selIdx = state.selected.indexOf(w.id);
+            const isSel = selIdx !== -1;
+            const isBad = wiringEv.status === 'impostor' && selIdx === wiringEv.invalidIndex;
+            const isNext = wiringEv.validNext.has(w.id);
+            let fill = '#0f172a', stroke = '#38bdf8', txtFill = '#38bdf8', txt = w.label;
+            if (!m.wireCommon) { fill = '#0ea5e9'; stroke = '#bae6fd'; txtFill = '#082f49'; txt = '1x'; }
+            else if (isBad) { fill = '#ef4444'; stroke = '#fecaca'; txtFill = '#fff'; txt = '✕'; }
+            else if (isSel) { fill = '#22c55e'; stroke = '#bbf7d0'; txtFill = '#052e16'; txt = String(selIdx + 1); }
+            else if (!state.hasWiresCommonTask) { fill = '#291519'; stroke = '#ef4444'; txtFill = '#fca5a5'; txt = '!'; }
+            else if (isNext) { fill = '#0ea5e9'; stroke = '#bae6fd'; txtFill = '#082f49'; txt = state.selected.length === 0 ? w.label : '+'; }
+            else { fill = '#1e1b24'; stroke = '#64748b'; txtFill = '#94a3b8'; txt = w.label; }
+
+            const g = createSvg('g', { class: 'wire-node', role: 'button', tabindex: '0', 'aria-label': `${w.name} wiring panel` });
+            if ((isNext && state.selected.length > 0 && state.selected.length < 3) || isBad) {
+              g.appendChild(createSvg('circle', { cx: w.x, cy: w.y, r: '21', fill: 'none', stroke: isBad ? '#ef4444' : '#38bdf8', 'stroke-width': '2.4', class: 'pulse-ring' }));
+            }
+            g.appendChild(createSvg('circle', { cx: w.x, cy: w.y, r: isSel || isBad ? '18' : '15', fill, stroke, 'stroke-width': isSel || isBad ? '3' : '2.2', class: 'node-hit' }));
+            const label = createSvg('text', { x: w.x, y: w.y + 4, 'text-anchor': 'middle', fill: txtFill, 'font-size': isSel || isBad ? '12.5' : '10', 'font-weight': '800', 'font-family': 'JetBrains Mono, monospace' });
+            label.textContent = txt;
+            g.appendChild(label);
+            g.addEventListener('click', () => {
+              if (!m.wireCommon) { state.mode = 'tasks'; selectTaskRoom(w.key); return; }
+              selectWireRoom(w.id);
+            });
+            $('nodesLayer').appendChild(g);
+          });
+        }
+      }
+
+      function selectWireRoom(id) {
+        const m = getMap();
+        if (!m.wireCommon) return;
+        if (state.selected.length >= 3 || evaluateWiring().status === 'impostor') state.selected = [id];
+        else state.selected.push(id);
+        const ev = evaluateWiring();
+        playTone(ev.status === 'impostor' ? 'impostor' : ev.status === 'valid-complete' ? 'complete' : 'ok');
+        render();
+      }
+
+      function selectTaskRoom(key) {
+        const m = getMap();
+        if (!m.tasks[key]) return;
+        state.activeRoomKey = key;
+        const first = m.tasks[key][0];
+        state.activeTaskId = first.id;
+        state.durationSec = first.fixed ? (first.id.includes('scn') ? 10 : 8.7) : Math.round(((first.minOk + first.maxOk) / 2) * 2) / 2;
+        state.sawVisual = true;
+        stopStopwatch(false);
+        playTone('ok');
+        render();
+      }
+
+      function selectTask(taskId) {
+        const m = getMap();
+        const t = (m.tasks[state.activeRoomKey] || []).find(x => x.id === taskId);
+        if (!t) return;
+        state.activeTaskId = t.id;
+        state.durationSec = t.fixed ? (t.id.includes('scn') ? 10 : 8.7) : Math.round(((t.minOk + t.maxOk) / 2) * 2) / 2;
+        state.sawVisual = true;
+        stopStopwatch(false);
+        playTone('ok');
+        render();
+      }
+
+      function renderQuickCards() {
+        const m = getMap();
+        const commonNames = m.uniqueTasks.filter(t => t.type === 'Common').map(t => t.name).join(', ');
+        $('quickCardsRow').innerHTML = `
+          <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3">
+            <div class="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-1">⚡ Common Tasks (${m.name})</div>
+            <p class="text-xs text-slate-400 leading-relaxed">${commonNames || 'None'}. Shared by every crewmate — if you don't have one, anyone doing it is <strong class="text-red-400">Impostor</strong>.</p>
+          </div>
+          <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3">
+            <div class="text-xs font-bold text-amber-400 uppercase tracking-wider mb-1">🔄 Wiring Order</div>
+            <p class="text-xs text-slate-400 leading-relaxed">${m.wireDirNote}</p>
+          </div>
+          <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3">
+            <div class="text-xs font-bold text-sky-400 uppercase tracking-wider mb-1">👁️ Visual Tasks</div>
+            <p class="text-xs text-slate-400 leading-relaxed">${m.visualNote}</p>
+          </div>
+        `;
+      }
+
+      function renderWiringSidebar(ev) {
+        const m = getMap();
+        $('btnUndo').disabled = state.selected.length === 0 || !m.wireCommon;
+        $('btnReset').disabled = state.selected.length === 0 || !m.wireCommon;
+        $('commonWireCard').classList.toggle('hidden', !m.wireCommon);
+
+        $('btnCommonYes').className = state.hasWiresCommonTask ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-400 border border-transparent hover:text-white';
+        $('btnCommonNo').className = !state.hasWiresCommonTask ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-red-500/25 text-red-300 border border-red-500/50' : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-400 border border-transparent hover:text-white';
+
+        for (let i = 0; i < 3; i++) {
+          const slotEl = $(`slot${i}`), roomId = state.selected[i];
+          if (roomId === undefined) {
+            slotEl.className = 'rounded-xl border border-dashed border-slate-700 bg-slate-950/60 p-2.5 text-center min-h-[70px] flex flex-col justify-center';
+            slotEl.innerHTML = `<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${i===0?'1st':i===1?'2nd':'3rd'} Wire</div><div class="text-xs font-semibold text-slate-500 mt-1">—</div>`;
+          } else {
+            const w = m.wires[roomId], isBad = ev.status === 'impostor' && i >= ev.invalidIndex;
+            slotEl.className = isBad ? 'rounded-xl border border-red-500/70 bg-red-950/50 p-2.5 text-center min-h-[70px] flex flex-col justify-center' : 'rounded-xl border border-emerald-500/60 bg-emerald-950/40 p-2.5 text-center min-h-[70px] flex flex-col justify-center';
+            slotEl.innerHTML = `<div class="text-[10px] font-bold uppercase tracking-wider ${isBad?'text-red-400':'text-emerald-400'}">${i+1}${isBad?' • FAKE':' • OK'}</div><div class="text-xs font-extrabold text-white mt-0.5 truncate">${w.name}</div><div class="font-mono-num text-[10px] text-slate-400">${w.label}</div>`;
+          }
+        }
+
+        const qg = $('quickRoomGrid'); qg.innerHTML = '';
+        $('nextHintLabel').textContent = !m.wireCommon ? 'Click a room to check timer:' : state.selected.length === 3 ? 'Path complete! Tap a room to check again:' : `Tap wire #${state.selected.length+1}:`;
+        m.wires.forEach(w => {
+          const isNext = ev.validNext.has(w.id);
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'flex items-center justify-between px-2.5 py-2 rounded-xl border text-left text-xs font-semibold transition ' +
+            (!m.wireCommon ? 'bg-sky-500/15 border-sky-500/40 text-sky-100' : !state.hasWiresCommonTask ? 'bg-red-950/30 border-red-500/40 text-red-200' : state.selected.length < 3 && ev.status !== 'impostor' ? (isNext ? 'bg-sky-500/15 border-sky-500/45 text-sky-100 hover:bg-sky-500/25' : 'bg-slate-950/60 border-slate-800 text-slate-500 hover:border-red-500/40 hover:text-red-300') : 'bg-slate-950/70 border-slate-700/80 text-slate-200 hover:border-sky-500/50');
+          b.innerHTML = `<span class="truncate">${w.name}</span><span class="font-mono-num text-[10px] opacity-75 ml-1">${w.label}</span>`;
+          b.addEventListener('click', () => {
+            if (!m.wireCommon) { state.mode = 'tasks'; selectTaskRoom(w.key); return; }
+            selectWireRoom(w.id);
+          });
+          qg.appendChild(b);
+        });
+
+        const total = ev.allCombos.length;
+        $('combosTitle').textContent = m.wireCommon ? `All ${total} Valid Paths` : 'No 3-Stage Order';
+        $('comboCountPill').textContent = m.wireCommon ? `${ev.matchingCombos.length} / ${total} valid` : 'Short task';
+        $('btnToggleAllCombos').textContent = !m.wireCommon ? '' : state.showOnlyMatching ? (ev.matchingCombos.length < total ? `Show All ${total}` : `All ${total} Shown`) : 'Only Matching';
+
+        const cl = $('combosList'); cl.innerHTML = '';
+        if (!m.wireCommon) {
+          cl.innerHTML = '<div class="text-center py-4 px-3 rounded-xl bg-sky-950/25 border border-sky-500/30 text-xs text-slate-300">Fix Wiring on The Fungle is a single Short task in Dropship or Comms.</div>';
+          return;
+        }
+        const matchSet = new Set(ev.matchingCombos.map(c => c.join(',')));
+        const list = state.showOnlyMatching ? ev.allCombos.filter(c => matchSet.has(c.join(','))) : ev.allCombos;
+        if (!list.length) {
+          cl.innerHTML = '<div class="text-center py-5 px-3 rounded-xl bg-red-950/25 border border-red-500/30 text-xs font-bold text-red-300">0 valid paths match — impossible sequence!</div>';
+          return;
+        }
+        list.forEach(c => {
+          const key = c.join(','), isMatch = matchSet.has(key), isExact = state.selected.length === 3 && state.selected.join(',') === key;
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = isExact ? 'w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-semibold bg-emerald-500/20 border-emerald-500/60 text-emerald-200' : isMatch ? 'w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-medium bg-slate-950/70 border-slate-800 hover:border-sky-500/50 text-slate-200' : 'w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-medium bg-slate-950/30 border-slate-800/60 text-slate-600';
+          row.innerHTML = `<span>${c.map(i=>m.wires[i].short).join(' → ')}</span><span class="font-mono-num text-[10px] opacity-75">${c.map(i=>i+1).join('-')}</span>`;
+          row.addEventListener('click', () => { state.hasWiresCommonTask = true; state.selected = c.slice(); playTone('complete'); render(); });
+          cl.appendChild(row);
+        });
+      }
+
+      function renderLobbyAnalyzer() {
+        const m = getMap();
+        const types = ['Common', 'Short', 'Long'];
+        const counts = { Common: 0, Short: 0, Long: 0 };
+        const byType = { Common: [], Short: [], Long: [] };
+        state.claims.forEach(c => { counts[c.type]++; byType[c.type].push(c); });
+
+        const wrap = $('lobbyTypeToggles'); wrap.innerHTML = '';
+        types.forEach(t => {
+          const val = state.lobbySettings[t];
+          const b = document.createElement('button'); b.type = 'button';
+          b.className = 'flex flex-col items-center justify-center rounded-xl border py-2 px-1.5 transition ' + (val==='on' ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200' : val==='off' ? 'bg-red-500/20 border-red-500/60 text-red-200' : 'bg-slate-950/75 border-slate-700/90 text-slate-300 hover:border-sky-500/50');
+          b.innerHTML = `<span class="text-[10px] font-bold uppercase opacity-80">${t}</span><span class="font-mono-num text-[11px] font-extrabold mt-0.5">${val==='on'?'ON':val==='off'?'OFF':counts[t]>0?'LIKELY ON':'?'}</span><span class="text-[9px] opacity-70 mt-0.5">${counts[t]} claim${counts[t]===1?'':'s'}</span>`;
+          b.addEventListener('click', () => {
+            const next = val === 'unknown' ? 'on' : val === 'on' ? 'off' : 'unknown';
+            state.lobbySettings[t] = next;
+            if (t === 'Common' && next === 'off') state.hasWiresCommonTask = false;
+            else if (t === 'Common' && next === 'on') state.hasWiresCommonTask = true;
+            playTone(next === 'off' ? 'reset' : 'ok');
+            render();
+          });
+          wrap.appendChild(b);
+        });
+
+        const warnings = [];
+        types.forEach(t => {
+          if (state.lobbySettings[t] === 'off' && counts[t] > 0) {
+            warnings.push(`${t} is OFF — FAKE claim${counts[t]>1?'s':''}: ${byType[t].map(c=>`${c.player} (${c.taskName})`).join(', ')}.`);
+          }
+        });
+        const commonNames = [...new Set(byType.Common.map(c => c.taskName))];
+        if (commonNames.length >= 2 && state.lobbySettings.Common !== 'off') {
+          warnings.push(`Multiple Common tasks claimed (${commonNames.join(', ')}) — either multiple are ON, or someone is lying!`);
+        }
+
+        $('claimCountBadge').textContent = `${state.claims.length} claim${state.claims.length===1?'':'s'}`;
+        if (!state.claims.length) {
+          $('lobbySummaryText').textContent = `Add ${m.name} player task claims to infer if Common, Short, or Long tasks are ON or OFF.`;
+        } else {
+          $('lobbySummaryText').textContent = types.map(t => state.lobbySettings[t]==='on'?`${t}: ON`:state.lobbySettings[t]==='off'?(counts[t]>0?`${t}: OFF (CONFLICT!)`:`${t}: OFF`):(counts[t]>0?`${t}: likely ON (${counts[t]})`:`${t}: unknown (0 claims)`)).join(' • ') + (commonNames.length===1?` • Shared Common: ${commonNames[0]}.`:'');
+        }
+        const lw = $('lobbyWarnings'); lw.innerHTML = '';
+        warnings.forEach(w => { const d = document.createElement('div'); d.className = 'text-[10.5px] font-semibold text-red-200 bg-red-950/60 border border-red-500/45 rounded-lg px-2 py-1'; d.textContent = '⚠ ' + w; lw.appendChild(d); });
+
+        const cl = $('claimsList'); cl.innerHTML = '';
+        state.claims.slice().reverse().forEach(c => {
+          const isBad = state.lobbySettings[c.type] === 'off';
+          const r = document.createElement('div');
+          r.className = isBad ? 'flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border text-[11px] bg-red-950/45 border-red-500/45 text-red-200' : 'flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border text-[11px] bg-slate-950/70 border-slate-800 text-slate-200';
+          r.innerHTML = `<div class="min-w-0 truncate"><strong class="text-white">${c.player}:</strong> ${c.taskName} <span class="text-[10px] opacity-65">(${c.type})</span></div><button type="button" class="text-slate-400 hover:text-red-300 font-bold px-1 shrink-0">×</button>`;
+          r.querySelector('button').addEventListener('click', () => { state.claims = state.claims.filter(x => x.id !== c.id); playTone('reset'); render(); });
+          cl.appendChild(r);
+        });
+      }
+
+      function renderTasksSidebar() {
+        const m = getMap();
+        const rObj = m.rooms.find(r => r.key === state.activeRoomKey) || m.rooms[0];
+        const tasks = m.tasks[state.activeRoomKey] || [];
+        const active = getActiveTask();
+
+        $('selectedRoomTitle').textContent = rObj.name;
+        $('roomSelectDropdown').value = state.activeRoomKey;
+
+        const rtl = $('roomTasksList'); rtl.innerHTML = '';
+        tasks.forEach(t => {
+          const isSel = t.id === active.id;
+          const b = document.createElement('button'); b.type = 'button';
+          b.className = isSel ? 'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition bg-sky-500/15 border-sky-500/50 text-white' : 'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition bg-slate-950/60 border-slate-800 hover:border-slate-600 text-slate-300';
+          const bc = t.type==='Common'?'bg-amber-500/20 text-amber-300':t.visual?'bg-emerald-500/20 text-emerald-300':t.type==='Long'?'bg-violet-500/20 text-violet-300':'bg-slate-800 text-slate-400';
+          b.innerHTML = `<div class="min-w-0"><div class="text-xs font-bold truncate">${t.name} <span class="font-normal text-slate-400">${t.stage}</span></div><div class="text-[10px] text-slate-400">${t.minOk}–${t.maxOk}s typical${t.visual?' • visual':''}${t.fixed?' • fixed':''}</div></div><span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded shrink-0 ${bc}">${t.visual?'VISUAL':t.type}</span>`;
+          b.addEventListener('click', () => selectTask(t.id));
+          rtl.appendChild(b);
+        });
+
+        $('activeTaskName').textContent = `${active.name} (${active.stage})`;
+        $('activeTaskMeta').textContent = `${active.type}${active.visual?' • Visual':''}${active.fixed?' • Fixed Timer':''}`;
+        $('taskBarBadge').textContent = active.movesBar ? 'Moves bar' : (active.barNote || 'No bar move');
+        $('taskBarBadge').className = active.movesBar ? 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0' : 'text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-slate-700 shrink-0';
+
+        const isRef = state.taskViewMode === 'ref';
+        $('btnTaskRef').className = isRef ? 'py-1.5 px-2 rounded-lg text-[11px] font-bold transition bg-sky-500/20 text-sky-300 border border-sky-500/40' : 'py-1.5 px-2 rounded-lg text-[11px] font-bold transition text-slate-400 border border-transparent hover:text-white';
+        $('btnTaskCheck').className = !isRef ? 'py-1.5 px-2 rounded-lg text-[11px] font-bold transition bg-sky-500/20 text-sky-300 border border-sky-500/40' : 'py-1.5 px-2 rounded-lg text-[11px] font-bold transition text-slate-400 border border-transparent hover:text-white';
+        $('taskRefView').classList.toggle('hidden', !isRef); $('taskRefView').classList.toggle('flex', isRef);
+        $('taskCheckView').classList.toggle('hidden', isRef); $('taskCheckView').classList.toggle('flex', !isRef);
+
+        const maxScale = active.sliderMax;
+        const pctFast = Math.min(80, Math.max(6, (active.hardMin / maxScale) * 100));
+        const pctOk = Math.min(90 - pctFast, Math.max(10, ((active.maxOk - active.hardMin) / maxScale) * 100));
+        $('refDurationBig').textContent = `${active.minOk}–${active.maxOk}s`;
+        $('refBarFast').style.width = `${pctFast.toFixed(1)}%`;
+        $('refBarOk').style.width = `${pctOk.toFixed(1)}%`;
+        $('refBarLong').style.width = `${Math.max(5, 100 - pctFast - pctOk).toFixed(1)}%`;
+        $('refLabelFast').textContent = `0–${active.hardMin}s Fake`;
+        $('refLabelOk').textContent = `${active.minOk}–${active.maxOk}s Valid`;
+        $('refLabelLong').textContent = `>${active.maxOk}s Long`;
+        $('refTypeText').textContent = `${active.type}${active.visual?' • Visual':''}${active.common?' • Common':''}`;
+        $('refTimerKind').textContent = active.fixed ? 'Fixed countdown (must wait)' : 'Manual (varies by player)';
+        $('refBarMoveText').textContent = active.movesBar ? 'Yes (when done)' : (active.barNote || 'No (partial stage)');
+        $('refBarMoveText').className = active.movesBar ? 'font-semibold text-emerald-300' : 'font-semibold text-amber-300';
+        $('refTipText').textContent = active.tip;
+
+        $('btnApproxToggle').textContent = state.approxMode ? '±1.5s ON' : 'Exact OFF';
+        $('btnApproxToggle').className = state.approxMode ? 'px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-sky-500/20 text-sky-300 border-sky-500/40' : 'px-2 py-0.5 rounded-md text-[10px] font-bold border transition bg-slate-900 text-slate-400 border-slate-700';
+
+        $('durationSlider').max = active.sliderMax;
+        $('sliderMaxLabel').textContent = `${active.sliderMax}s`;
+        $('durationInput').value = state.durationSec;
+        $('durationSlider').value = Math.min(state.durationSec, active.sliderMax);
+        $('expectedRangeLabel').textContent = `Expected: ${active.minOk}–${active.maxOk}s${state.approxMode?' (±1.5s)':''}`;
+
+        const ext = $('taskExtraChecks'); ext.innerHTML = ''; let hasExt = false;
+        if (active.common === 'Fix Wiring') {
+          hasExt = true;
+          ext.appendChild(makeToggleRow('Do you have Fix Wiring?', state.hasWiresCommonTask, v => { state.hasWiresCommonTask = v; render(); }));
+        } else if (active.common) {
+          hasExt = true;
+          const owned = state.commonOwned[active.common] !== false;
+          ext.appendChild(makeToggleRow(`Do you have ${active.common}?`, owned, v => { state.commonOwned[active.common] = v; render(); }));
+        }
+        if (active.visual) {
+          hasExt = true;
+          ext.appendChild(makeToggleRow('Visual Tasks ON?', state.visualsEnabled, v => { state.visualsEnabled = v; render(); }));
+          if (state.visualsEnabled) ext.appendChild(makeToggleRow('Did you see animation?', state.sawVisual, v => { state.sawVisual = v; render(); }));
+        }
+        ext.classList.toggle('hidden', !hasExt);
+
+        renderLobbyAnalyzer();
+
+        const ll = $('observationLogList'); ll.innerHTML = '';
+        if (!state.log.length) {
+          ll.innerHTML = '<div class="text-xs text-slate-500 py-3 text-center">No checks logged yet. Hit <strong class="text-slate-300">+ Log Check</strong>.</div>';
+        } else {
+          state.log.slice().reverse().forEach(e => {
+            const d = document.createElement('div');
+            d.className = 'flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-xs ' + (e.status==='impostor'?'bg-red-950/40 border-red-500/40 text-red-200':e.status==='valid-complete'?'bg-emerald-950/35 border-emerald-500/35 text-emerald-200':'bg-amber-950/35 border-amber-500/35 text-amber-200');
+            d.innerHTML = `<div class="min-w-0"><div class="font-bold truncate">${e.roomName}: ${e.taskName}</div><div class="font-mono-num text-[10px] opacity-80">${e.sec.toFixed(1)}s</div></div><span class="text-[10px] font-bold uppercase shrink-0">${e.badge}</span>`;
+            ll.appendChild(d);
+          });
+        }
+      }
+
+      function makeToggleRow(label, value, onChange) {
+        const w = document.createElement('div'); w.className = 'flex items-center justify-between gap-2';
+        w.innerHTML = `<span class="text-[11px] font-semibold text-slate-300">${label}</span>`;
+        const g = document.createElement('div'); g.className = 'flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 gap-0.5';
+        ['Yes','No'].forEach(opt => {
+          const isYes = opt === 'Yes', active = value === isYes;
+          const b = document.createElement('button'); b.type = 'button'; b.textContent = opt;
+          b.className = active ? (isYes?'px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40':'px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/25 text-red-300 border border-red-500/50') : 'px-2 py-0.5 rounded text-[10px] font-bold text-slate-500 border border-transparent';
+          b.addEventListener('click', () => { onChange(isYes); playTone(isYes?'ok':'reset'); });
+          g.appendChild(b);
+        });
+        w.appendChild(g); return w;
+      }
+
+      function startStopwatch() {
+        stopStopwatch(false);
+        state.stopwatchRunning = true; state.stopwatchStartMs = performance.now();
+        $('btnStopwatch').className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition bg-red-500/20 border-red-500/50 text-red-200 flex items-center justify-center gap-2';
+        $('stopwatchDot').className = 'w-2 h-2 rounded-full bg-red-400 animate-pulse inline-block';
+        state.stopwatchTimerId = setInterval(() => {
+          state.durationSec = Math.round(((performance.now() - state.stopwatchStartMs) / 1000) * 10) / 10;
+          $('stopwatchLabel').textContent = `Stop (${state.durationSec.toFixed(1)}s)`;
+          $('durationInput').value = state.durationSec.toFixed(1);
+          $('durationSlider').value = Math.min(state.durationSec, getActiveTask().sliderMax);
+          renderVerdict(evaluateTaskCheck(getActiveTask(), state.durationSec));
+        }, 100);
+      }
+
+      function stopStopwatch(play = true) {
+        if (state.stopwatchTimerId) { clearInterval(state.stopwatchTimerId); state.stopwatchTimerId = null; }
+        const was = state.stopwatchRunning; state.stopwatchRunning = false;
+        $('btnStopwatch').className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition bg-sky-500/15 border-sky-500/40 text-sky-300 hover:bg-sky-500/25 flex items-center justify-center gap-2';
+        $('stopwatchDot').className = 'w-2 h-2 rounded-full bg-sky-400 inline-block';
+        $('stopwatchLabel').textContent = 'Start Live Timer';
+        if (was && play) { const ev = evaluateTaskCheck(getActiveTask(), state.durationSec); playTone(ev.status==='impostor'?'impostor':ev.status==='valid-complete'?'complete':'ok'); render(); }
+      }
+
+      function render() {
+        const m = getMap(), isW = state.mode === 'wiring';
+        $('headerMapName').textContent = m.name;
+        $('tabWiring').className = isW ? 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-sky-500/20 text-sky-300 border border-sky-500/40' : 'px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 border border-transparent hover:text-white';
+        $('tabTasks').className = !isW ? 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-sky-500/20 text-sky-300 border border-sky-500/40' : 'px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 border border-transparent hover:text-white';
+        $('panelWiring').classList.toggle('hidden', !isW); $('panelWiring').classList.toggle('flex', isW);
+        $('panelTasks').classList.toggle('hidden', isW); $('panelTasks').classList.toggle('flex', !isW);
+        $('wiringActionBtns').classList.toggle('hidden', !isW);
+        $('btnToggleGuide').classList.toggle('hidden', !isW || !m.wireCommon);
+        $('mapSubtitle').textContent = isW ? `${m.name} — Wiring Blueprint` : `${m.name} — Click Any Room to Check Tasks`;
+        $('mapLegend').innerHTML = isW
+          ? '<span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Selected</span><span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>Valid Next</span><span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>Illegal</span>'
+          : '<span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Valid</span><span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>Sus / Long</span><span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>Fake / Fast</span>';
+
+        renderMapSelector();
+        const wEv = evaluateWiring();
+        const tEv = evaluateTaskCheck(getActiveTask(), state.durationSec);
+        renderVerdict(isW ? wEv : tEv);
+        renderMapSvg(wEv, tEv);
+        renderQuickCards();
+        if (isW) renderWiringSidebar(wEv); else renderTasksSidebar();
+      }
+
+      // Wire events
+      $('tabWiring').addEventListener('click', () => { stopStopwatch(false); state.mode = 'wiring'; playTone('ok'); render(); });
+      $('tabTasks').addEventListener('click', () => { state.mode = 'tasks'; playTone('ok'); render(); });
+      $('btnToggleGuide').addEventListener('click', () => { state.showGuideArrows = !state.showGuideArrows; render(); });
+      $('btnSound').addEventListener('click', () => { state.soundEnabled = !state.soundEnabled; $('iconSoundOn').classList.toggle('hidden', !state.soundEnabled); $('iconSoundOff').classList.toggle('hidden', state.soundEnabled); });
+      $('btnCommonYes').addEventListener('click', () => { state.hasWiresCommonTask = true; playTone('ok'); render(); });
+      $('btnCommonNo').addEventListener('click', () => { state.hasWiresCommonTask = false; playTone(state.selected.length?'impostor':'reset'); render(); });
+      $('btnUndo').addEventListener('click', () => { if (state.selected.length) { state.selected.pop(); playTone('reset'); render(); } });
+      $('btnReset').addEventListener('click', () => { state.selected = []; playTone('reset'); render(); });
+      $('btnToggleAllCombos').addEventListener('click', () => { state.showOnlyMatching = !state.showOnlyMatching; render(); });
+
+      $('roomSelectDropdown').addEventListener('change', e => selectTaskRoom(e.target.value));
+      $('btnTaskRef').addEventListener('click', () => { stopStopwatch(false); state.taskViewMode = 'ref'; playTone('ok'); render(); });
+      $('btnTaskCheck').addEventListener('click', () => { state.taskViewMode = 'check'; playTone('ok'); render(); });
+      $('btnApproxToggle').addEventListener('click', () => { state.approxMode = !state.approxMode; playTone('ok'); render(); });
+      $('durationSlider').addEventListener('input', e => { stopStopwatch(false); state.durationSec = parseFloat(e.target.value) || 0; render(); });
+      $('durationInput').addEventListener('input', e => { stopStopwatch(false); const v = parseFloat(e.target.value); state.durationSec = Number.isFinite(v) ? Math.max(0, Math.min(90, v)) : 0; render(); });
+      $('btnStopwatch').addEventListener('click', () => state.stopwatchRunning ? stopStopwatch(true) : startStopwatch());
+      $('btnLogCheck').addEventListener('click', () => {
+        const m = getMap(), task = getActiveTask(), ev = evaluateTaskCheck(task, state.durationSec);
+        const rName = (m.rooms.find(r=>r.key===state.activeRoomKey)||{name:state.activeRoomKey}).name;
+        state.log.push({ roomKey: state.activeRoomKey, roomName: rName, taskName: task.name, sec: state.durationSec, status: ev.status, badge: ev.status==='impostor'?'FAKE':ev.status==='valid-complete'?'VALID':'SUS' });
+        playTone(ev.status==='impostor'?'impostor':ev.status==='valid-complete'?'complete':'ok');
+        render();
+      });
+      $('btnClearLog').addEventListener('click', () => { state.log = []; playTone('reset'); render(); });
+
+      $('btnAddClaim').addEventListener('click', () => {
+        const raw = $('claimTaskSelect').value; if (!raw) return;
+        const [type, taskName] = raw.split('::');
+        const player = $('claimPlayerInput').value.trim() || `Player ${state.claims.length + 1}`;
+        state.claims.push({ id: state.nextClaimId++, player, taskName, type });
+        $('claimPlayerInput').value = '';
+        playTone(state.lobbySettings[type] === 'off' ? 'impostor' : 'ok');
+        render();
+      });
+      $('btnUseActiveTask').addEventListener('click', () => {
+        const active = getActiveTask(), m = getMap();
+        const norm = active.name.includes('Download') || active.name.includes('Upload') ? 'Download / Upload Data' : active.name.includes('Divert') ? 'Divert Power' : active.name.includes('Fuel') ? 'Fuel Engines' : active.name.includes('Inspect Sample') ? 'Inspect Sample' : active.name;
+        const match = m.uniqueTasks.find(t => t.name === norm);
+        if (match) { $('claimTaskSelect').value = `${match.type}::${match.name}`; playTone('ok'); }
+      });
+      $('btnResetLobby').addEventListener('click', () => { state.lobbySettings = { Common:'unknown', Short:'unknown', Long:'unknown' }; state.claims = []; playTone('reset'); render(); });
+
+      populateDropdowns();
+      render();
+    })();
+  </script>
+</body>
+</html>
