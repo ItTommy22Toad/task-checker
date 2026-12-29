@@ -242,31 +242,7 @@
       border: 2px solid rgba(255, 255, 255, 0.75) !important;
     }
 
-    /* Floating Crewmate silhouettes behind UI */
-    .floating-crewmate {
-      position: fixed;
-      pointer-events: none;
-      z-index: 0;
-      opacity: 0.42;
-      filter: drop-shadow(0 0 8px rgba(0,0,0,0.9));
-    }
-    @keyframes floatCrew1 {
-      0%, 100% { transform: translate(0, 0) rotate(-18deg); }
-      50% { transform: translate(18px, -22px) rotate(-8deg); }
-    }
-    @keyframes floatCrew2 {
-      0%, 100% { transform: translate(0, 0) rotate(22deg); }
-      50% { transform: translate(-16px, 24px) rotate(12deg); }
-    }
-    @keyframes floatCrew3 {
-      0%, 100% { transform: translate(0, 0) rotate(-32deg); }
-      50% { transform: translate(22px, 16px) rotate(-20deg); }
-    }
-    .crew-anim-1 { animation: floatCrew1 14s ease-in-out infinite; }
-    .crew-anim-2 { animation: floatCrew2 18s ease-in-out infinite; }
-    .crew-anim-3 { animation: floatCrew3 16s ease-in-out infinite; }
-
-    /* Keep app content cleanly above drifting crewmates */
+    /* Keep app content cleanly above background video */
     body > div.max-w-7xl {
       position: relative;
       z-index: 10;
@@ -295,6 +271,50 @@
       border-color: #22c55e !important;
       color: #000000 !important;
     }
+
+    /* First-visit welcome modal */
+    #welcomeModal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(6px);
+    }
+    #welcomeModal.hidden {
+      display: none !important;
+    }
+    #welcomeModalCard {
+      width: 100%;
+      max-width: 500px;
+      background: #0a0a0d;
+      border: 2.5px solid #ffffff;
+      border-radius: 16px;
+      padding: 1.5rem 1.75rem;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85), 0 0 24px rgba(255, 255, 255, 0.12);
+    }
+    #btnCloseWelcome {
+      font-family: 'Amatic SC', cursive;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      border: 2.5px solid #ffffff;
+      border-radius: 10px;
+      background: #000000;
+      color: #ffffff;
+      padding: 0.25rem 1.75rem;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    #btnCloseWelcome:hover {
+      background: #22c55e;
+      color: #000000;
+      border-color: #22c55e;
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.55);
+    }
   </style>
 </head>
 <body class="antialiased selection:bg-white/25 selection:text-white">
@@ -303,23 +323,6 @@
          style="position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:-1;pointer-events:none;background:#000000;">
     <source src="https://autc.vercel.app/background.mp4" type="video/mp4" />
   </video>
-  <!-- Floating background Crewmates (inspired by Among Us title screen) -->
-  <svg class="floating-crewmate crew-anim-1 hidden sm:block" style="top: 12%; left: 2%; width: 58px;" viewBox="0 0 40 46" fill="none" aria-hidden="true">
-    <rect x="4" y="16" width="9" height="19" rx="4" fill="#be185d" stroke="#000" stroke-width="2.5"/>
-    <path d="M11 16 C11 6 33 6 33 16 L33 38 C33 41 29 42 26 42 C24 42 23 40 23 36 L20 36 C20 40 19 42 16 42 C13 42 11 40 11 37 Z" fill="#ec4899" stroke="#000" stroke-width="2.5"/>
-    <rect x="19" y="13" width="16" height="10" rx="5" fill="#7dd3fc" stroke="#000" stroke-width="2.5"/>
-  </svg>
-  <svg class="floating-crewmate crew-anim-2 hidden sm:block" style="bottom: 10%; left: 3%; width: 68px;" viewBox="0 0 40 46" fill="none" aria-hidden="true">
-    <rect x="4" y="16" width="9" height="19" rx="4" fill="#7f1d1d" stroke="#000" stroke-width="2.5"/>
-    <path d="M11 16 C11 6 33 6 33 16 L33 38 C33 41 29 42 26 42 C24 42 23 40 23 36 L20 36 C20 40 19 42 16 42 C13 42 11 40 11 37 Z" fill="#dc2626" stroke="#000" stroke-width="2.5"/>
-    <rect x="19" y="13" width="16" height="10" rx="5" fill="#7dd3fc" stroke="#000" stroke-width="2.5"/>
-  </svg>
-  <svg class="floating-crewmate crew-anim-3 hidden sm:block" style="bottom: 18%; right: 2%; width: 54px;" viewBox="0 0 40 46" fill="none" aria-hidden="true">
-    <rect x="4" y="16" width="9" height="19" rx="4" fill="#9a3412" stroke="#000" stroke-width="2.5"/>
-    <path d="M11 16 C11 6 33 6 33 16 L33 38 C33 41 29 42 26 42 C24 42 23 40 23 36 L20 36 C20 40 19 42 16 42 C13 42 11 40 11 37 Z" fill="#f97316" stroke="#000" stroke-width="2.5"/>
-    <rect x="19" y="13" width="16" height="10" rx="5" fill="#7dd3fc" stroke="#000" stroke-width="2.5"/>
-  </svg>
-
   <div class="max-w-7xl mx-auto px-3 sm:px-5 py-4 sm:py-5 flex flex-col gap-3.5">
 
     <!-- Header -->
@@ -619,6 +622,19 @@
         </div>
       </aside>
     </main>
+  </div>
+
+  <!-- First-visit welcome message -->
+  <div id="welcomeModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeModalTitle">
+    <div id="welcomeModalCard" class="flex flex-col gap-4 text-center">
+      <h2 id="welcomeModalTitle" class="font-among text-4xl font-bold tracking-wider text-white">Welcome to AUTC!</h2>
+      <p class="text-sm sm:text-[15px] leading-relaxed text-slate-200 whitespace-pre-line text-left">Hello yall, welcome to AUTC (Among Us Task Checker), this site will help you check if a player is faking a task or not, this is not fully checked or anything, this was made using free resources, so plz dont kill me for the low quality of some images, Thanks for discovering that the site exist.
+
+ -ItsTommy22</p>
+      <div class="pt-1 flex justify-center">
+        <button id="btnCloseWelcome" type="button">Got it!</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -1993,6 +2009,35 @@
           playUiWav('click');
         }
       }, true);
+
+      // First-visit welcome modal
+      const WELCOME_KEY = 'autc_welcome_seen_v1';
+      const welcomeModal = $('welcomeModal');
+      const btnCloseWelcome = $('btnCloseWelcome');
+      function hideWelcomeModal() {
+        welcomeModal.classList.add('hidden');
+        try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) {}
+      }
+      function shouldShowWelcome() {
+        try { return localStorage.getItem(WELCOME_KEY) !== '1'; } catch (e) { return true; }
+      }
+      if (welcomeModal && shouldShowWelcome()) {
+        welcomeModal.classList.remove('hidden');
+        if (btnCloseWelcome) btnCloseWelcome.focus();
+      }
+      if (btnCloseWelcome) {
+        btnCloseWelcome.addEventListener('click', hideWelcomeModal);
+      }
+      if (welcomeModal) {
+        welcomeModal.addEventListener('click', (e) => {
+          if (e.target === welcomeModal) hideWelcomeModal();
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && welcomeModal && !welcomeModal.classList.contains('hidden')) {
+          hideWelcomeModal();
+        }
+      });
 
       populateDropdowns();
       render();
