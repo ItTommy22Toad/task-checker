@@ -1,4 +1,4 @@
-![][image1]
+<img width="1095" height="316" alt="AUTC banner" src="https://github.com/user-attachments/assets/aa494195-c792-4086-9cda-f3372bc230d8" />
 
 Hello yall, welcome to AUTC (Among Us Task Checker), A Tool where lets you catch imposters easily, its made for both web and Windows 
 
