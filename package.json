@@ -1,0 +1,30 @@
+{
+  "name": "autc",
+  "productName": "AUTC",
+  "version": "1.0.1",
+  "description": "Among Us Task Checker",
+  "author": "AUTC",
+  "main": "main.js",
+  "scripts": {
+    "start": "node offline.js && electron .",
+    "build": "node offline.js && electron-builder --win portable",
+    "build:mac": "node offline.js && electron-builder --mac dmg --universal"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.autc.taskchecker",
+    "files": [
+      "main.js",
+      "app/**"
+    ],
+    "win": {
+      "icon": "icon.ico"
+    },
+    "mac": {
+      "icon": "icon-mac.png"
+    }
+  }
+}
