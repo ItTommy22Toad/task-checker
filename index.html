@@ -315,6 +315,26 @@
       border-color: #22c55e;
       box-shadow: 0 0 14px rgba(34, 197, 94, 0.55);
     }
+
+    #btnDownload {
+      font-family: 'Amatic SC', cursive;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      line-height: 1.05;
+      border: 2.5px solid #ffffff;
+      border-radius: 10px;
+      background: #000000;
+      color: #ffffff;
+      text-decoration: none;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    #btnDownload:hover {
+      background: #22c55e;
+      color: #000000;
+      border-color: #22c55e;
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.55);
+    }
   </style>
 </head>
 <body class="antialiased selection:bg-white/25 selection:text-white">
@@ -357,6 +377,15 @@
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
             <span class="hidden sm:inline">Order Arrows</span>
           </button>
+
+          <a id="btnDownload" href="download.html" role="button" title="Go to AUTC Download Page" class="inline-flex items-center gap-1.5 px-3 py-1.5 shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download</span>
+          </a>
 
           <button id="btnSound" type="button" title="Toggle sound effects" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-300 transition">
             <svg id="iconSoundOn" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
